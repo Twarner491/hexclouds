@@ -25,8 +25,9 @@ export function bandText(lower, upper) {
 
 // Finer steps than 100 m would only suggest precision that isn't there. Keep
 // the unrounded estimate for the ruler, and never round out of the range.
-export function heightText({lo, hi, estimate}) {
+export function heightText({lo, hi, estimate, bandMedian}) {
   const band = bandText(lo, hi)
+  estimate ??= bandMedian
   if (estimate == null) return { ...band, range: band.text, estimate: null }
   const label = Math.max(band.lo * 1000, Math.min(band.hi * 1000, Math.round(metres(estimate) / step) * step))
   return { ...band, text: '≈ ' + grouped(label) + 'm', range: band.text, estimate }

@@ -16,11 +16,11 @@ Drop in a photo from just after sunset, or open the camera. hexclouds picks a cl
 - two weather forecasts, to find the lowest cloud layer along that line
 - the hex code, to nudge the answer if the cloud looks like it's still in direct sunlight
 
-You get the height of the cloud's underside with a range, usually under 2 km wide and right about 3 times in 4. When the forecast is less sure, you get the most likely stretch or no height at all. More on [how it works and how far off it is](docs/accuracy.md).
+The number estimates the height of the underside of the lowest cloud layer. Open it to see the range. When several layers fit, the estimate can be far off. More on [how it works and how far off it is](docs/accuracy.md).
 
 For a scan or a photo missing its metadata, open the sliders beside the photo name. Enter a city or coordinates, the date and the local time. Reset brings back the details saved by the camera. Without a camera direction, you may get only a lower limit for a sunlit cloud.
 
-Hover over the color to see other colors from the clouds. Click or tap the square to open the palette, then click a hex code to copy it.
+Click or tap the square to open the palette. Hover over a color to find it in the photo. Click its hex code to copy it and keep the picker on that cloud. Two colors can give the same height.
 
 Photos and city searches stay in your browser. Only a rough position and the hour go out, to look up the weather.
 

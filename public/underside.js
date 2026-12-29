@@ -117,10 +117,10 @@ export function shade(P, value, edge) {
     (.05 + .95*logistic((z-edge)/.35)) ** sure)
 }
 
-function median({p, ground}) {
+function quantile({p, ground}, share) {
   let sum = 0, i = 0
-  while (i < p.length-1 && sum + p[i] < .5) sum += p[i++]
-  return ground + fine*(i + (.5-sum)/p[i])
+  while (i < p.length-1 && sum + p[i] < share) sum += p[i++]
+  return ground + fine*(i + (share-sum)/p[i])
 }
 
 // The shortest interval that holds this share of the probability.
@@ -145,10 +145,18 @@ export function answer(P, value, edge) {
   const wide = shortest(P, .8), band = shortest(P, .5)
   const kind = wide.hi - wide.lo <= 4 ? 'range' : band.hi - band.lo <= 2.5 ? 'likely' : null
   if (!kind) return {kind:'open', reason:'several'}
-  const found = kind === 'range' ? {...wide, estimate:median(P)} : {...band, estimate:null}
+  const found = kind === 'range' ? {...wide, estimate:quantile(P,.5)} : {...band, estimate:null}
   // ECMWF's humidity stops near 14 km, and so did the balloons used here.
   if (found.hi > 14) return {kind:'open', reason:'high'}
   // A cloud in direct sunlight can't sit wholly in Earth's shadow.
   if (value >= lit && found.hi < edge) return {kind:'open', reason:'shaded'}
+  if (kind === 'likely') {
+    // shortest() starts on a bin boundary. Halfway through the probability
+    // in its 50% band is 25% of the total mass past that boundary. Keep this
+    // conditional estimate separate from the full distribution's median.
+    const start = Math.round((band.lo - P.ground) / fine)
+    const below = P.p.slice(0,start).reduce((a,b)=>a+b,0)
+    found.bandMedian = quantile(P,below+.25)
+  }
   return {kind, ...found}
 }

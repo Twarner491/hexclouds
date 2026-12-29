@@ -5,7 +5,7 @@ import {illumination,knownRay,readLayers,sunlit} from './optics.js'
 import {heightText,floorText} from './height.js'
 import {node} from './photo.js'
 
-// Scan the whole detector mask, including parts outside the example crop.
+// Scan the whole detector mask. The viewer filters out offscreen points.
 // Keep the strongest cloud in each tile, then sample the actual 15px patch.
 export function candidates(map,detail=1) {
   const {w,h,scores}=map
@@ -23,7 +23,7 @@ export function candidates(map,detail=1) {
 }
 
 function readHeight(info,archive,point,patch) {
-  if(!info.dusk || !patch.usable)return null
+  if(!info.dusk || !patch.usable || info.accuracy>35_000)return null
   const view={...photoView(info,point.x,point.y),headingError:15}
   const ground=info.elevation??archive.find(node(info)).data?.ground
   const observer={...info,elevation:ground??0}
@@ -33,14 +33,14 @@ function readHeight(info,archive,point,patch) {
   if(!profiles){
     if(!sunlit(patch))return null
     const limit=floorText(light.floor,observer.elevation/1000)
-    return limit.lo==null?null:{...limit,text:limit.text+' if sunlit'}
+    return limit.lo==null?null:limit
   }
   const result=readLayers(info.time,observer,view,patch,profiles)
   return result.kind==='open'?null:heightText(result)
 }
 
-// Prefer separated height intervals and distinctive colors. Two colors
-// from one forecast layer can legitimately have the same range.
+// Prefer separated height intervals and distinctive colors. When bands
+// overlap, favor a new reading without choosing nearly identical colors.
 const altitude=item=>item.height?.estimate??(item.height?.hi!=null?
   (item.height.lo+item.height.hi)/2:null)
 function separation(a,b){
@@ -59,7 +59,8 @@ export function chooseColors(samples,selected) {
       const grade=altitude(item)!=null ? 1 : item.height?.lo!=null ? .32 : 0
       const distance=picked.length?Math.min(...picked.map(p=>separation(item,p))):
         Math.max(...item.rgb)-Math.min(...item.rgb)
-      const next=distance+grade*12+2*item.score
+      const fresh=item.height?.estimate!=null && !picked.some(p=>p.height?.text===item.height.text)
+      const next=distance+grade*12+2*item.score+(fresh?Math.min(32,distance*2):0)
       if(next>score){score=next;best=item}
     }
     if(!best)break
@@ -84,43 +85,76 @@ export function fanIndex(dx,down,radius,tile,count){
   return count-1
 }
 
-export function paletteControl($,{copy,closeNotes,mark}) {
+export function paletteControl($,{copy,closeNotes,redraw,select}) {
   const toggle=$('paletteToggle'),panel=$('palette')
   const canvas=document.createElement('canvas')
   canvas.width=canvas.height=15
   const ctx=canvas.getContext('2d',{willReadFrequently:true})
   ctx.imageSmoothingQuality='high'
-  let version=0,active,items=[],job,open=false,preview=-1
+  let version=0,active,items=[],job,open=false,preview=null,first=null,chosen=-1
   const sample=$('sample')
   const hover=matchMedia('(hover:hover)')
   panel.style.setProperty('--turn',turn+'deg')
   panel.style.setProperty('--slide',slide)
-  function previewColor(index=-1){
+  const button=i=>i===-1?$('copyHex'):panel.children[i]
+  const itemAt=i=>i===-1?first:items[i]
+  function previewColor(index=null){
     if(index===preview)return
     panel.children[preview]?.classList.remove('preview')
     preview=index
     panel.children[preview]?.classList.add('preview')
-    mark(items[index] ?? null)
+    redraw()
   }
+  function choose(i) {
+    const row=button(i)
+    const hex=i===-1?$('color'):row.children[1]
+    if(open){
+      // Freeze the five rows while browsing. Choosing a sample moves the
+      // real picker, so leaving the row or closing the list keeps the result.
+      const item=itemAt(i)
+      panel.children[preview]?.classList.remove('preview')
+      preview=null
+      if(!select(item.point)){redraw();return}
+      button(chosen).removeAttribute('aria-current')
+      chosen=i
+      row.setAttribute('aria-current','true')
+    }
+    copy(hex,row)
+  }
+  const firstButton=$('copyHex')
+  firstButton.onclick=()=>choose(-1)
+  firstButton.onpointermove=firstButton.onfocus=()=>{if(open)previewColor(-1)}
+  firstButton.onpointerleave=firstButton.onblur=()=>previewColor()
   sample.onpointermove=e=>{
     if(open || !items.length || !hover.matches || e.pointerType==='touch' || sample.classList.contains('quiet'))return
     const base=$('swatch').getBoundingClientRect()
     if(e.clientY<=base.bottom)return previewColor()
     const x=base.x+base.width/2
-    previewColor(fanIndex(e.clientX-x,e.clientY-base.y-base.height/2,
-      panel.getBoundingClientRect().right-x,base.width,items.length))
+    const index=fanIndex(e.clientX-x,e.clientY-base.y-base.height/2,
+      panel.getBoundingClientRect().right-x,base.width,items.length)
+    previewColor(index<0?null:index)
   }
   function visible(on,focus=false){
-    previewColor()
+    const restore=open || preview!==null
+    panel.children[preview]?.classList.remove('preview')
+    preview=null
+    if(open)button(chosen)?.removeAttribute('aria-current')
     open=on
+    chosen=-1
+    first=on?active.selected:null
     toggle.setAttribute('aria-expanded',String(on))
     panel.inert=!on
     panel.setAttribute('aria-hidden',String(!on))
     if(!on){
+      delete firstButton.dataset.height
       sample.classList.add('quiet')
+      if(restore && active)redraw()
       if(focus)toggle.focus({preventScroll:true})
       return
     }
+    firstButton.setAttribute('aria-current','true')
+    label(firstButton,first)
+    if(restore)redraw()
     closeNotes()
     const {info,archive}=active
     if(info.dusk){
@@ -139,6 +173,7 @@ export function paletteControl($,{copy,closeNotes,mark}) {
     clearTimeout(job)
     items=[]
     visible(false)
+    $('pin').hidden=true
     sample.classList.remove('quiet')
     panel.replaceChildren()
     toggle.disabled=true
@@ -146,8 +181,10 @@ export function paletteControl($,{copy,closeNotes,mark}) {
   }
   function paint(){
     if(open)return
+    const {selected,info,archive}=active
+    selected.height=readHeight(info,archive,selected.point,selected)
     const colors=chooseColors(active.samples,active.selected)
-    active.anchor=active.selected.hex
+    active.anchor=selected
     items=colors.slice(1)
     toggle.disabled=!items.length
     $('viewer').style.setProperty('--rows',items.length)
@@ -163,7 +200,7 @@ export function paletteControl($,{copy,closeNotes,mark}) {
       hex.textContent=item.hex
       row.append(chip,hex)
       label(row,item)
-      row.onclick=()=>copy(hex,row)
+      row.onclick=()=>choose(i)
       row.onpointermove=row.onfocus=()=>previewColor(i)
       row.onpointerleave=row.onblur=()=>previewColor()
       panel.append(row)
@@ -171,19 +208,19 @@ export function paletteControl($,{copy,closeNotes,mark}) {
   }
   function label(row,item){
     const height=item.height?.text
-    row.setAttribute('aria-label','Copy '+item.hex+(height?', '+height:''))
-    if(height)row.title=height
-    else row.removeAttribute('title')
+    row.dataset.height=item.height?.estimate!=null?height:''
+    row.setAttribute('aria-label','Select and copy '+item.hex+(height?', '+height:''))
   }
   function scan(info,map,image,archive,selected){
-    if(active?.info===info){
-      active.selected=selected
+    if(active?.info===info && (!info.example || active.map===map)){
+      const point=active.selected.point
+      if(point.x!==selected.point.x || point.y!==selected.point.y)active.selected=selected
       return
     }
     reset()
     const ticket=version
     const samples=[]
-    active={info,archive,samples,selected,scanning:true}
+    active={info,archive,samples,selected,map,scanning:true}
     const points=candidates(map)
     let refined=false
     const {source,w,h}=image
@@ -193,6 +230,12 @@ export function paletteControl($,{copy,closeNotes,mark}) {
       while(points.length) {
         const p=points.pop()
         const point={x:p.u*w,y:p.v*h}
+        // The example can be cropped by the responsive frame. Don't offer
+        // points the on-screen picker cannot reach. Uploads show the full frame.
+        if(info.example){
+          const {u,v}=image.crop.screen(point.x,point.y)
+          if(u<0||v<0||u>=1||v>=1)continue
+        }
         const patch=readPatch(ctx,source,point,w,h)
         if(!patch.sharp && patch.opaque) {
           samples.push({...p,...patch,point,height:readHeight(info,archive,point,patch)})
@@ -221,13 +264,18 @@ export function paletteControl($,{copy,closeNotes,mark}) {
     if(active.scanning){active.dirty=true;return}
     if(!items.length)return
     const {info,archive,samples}=active
+    if(open){
+      first.height=readHeight(info,archive,first.point,first)
+      label(firstButton,first)
+    }
     for(const patch of open?items:samples)patch.height=readHeight(info,archive,patch.point,patch)
-    if(!open && preview<0)paint()
+    if(!open && preview===null)paint()
     else for(const [i,item] of items.entries())label(panel.children[i],item)
+    if(preview!==null)redraw()
   }
   // Don't rank the entire photo on every pixel of a drag.
   function prepare(){
-    if(active && !active.scanning && active.anchor!==active.selected.hex)paint()
+    if(active && !open && !active.scanning && active.anchor!==active.selected)paint()
   }
   toggle.onclick=e=>{
     prepare()
@@ -263,5 +311,8 @@ export function paletteControl($,{copy,closeNotes,mark}) {
     sample.classList.add('quiet')
     return true
   }
-  return {scan,refresh,reset,close:visible,escape}
+  return {scan,refresh,reset,close:visible,escape,
+    get first(){return first},
+    get preview(){return preview===null || preview===chosen?null:itemAt(preview)}
+  }
 }

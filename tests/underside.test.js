@@ -42,6 +42,22 @@ test('the shortest interval holds its share, and a larger share is never narrowe
   }
 })
 
+test('a likely band has its own median even with probability below the band', () => {
+  const p = new Float64Array(120)
+  p.fill(.01,0,20)
+  p[32] = .4
+  p[33] = .12
+  p.fill(.007,80)
+  const ground = .123
+  const found = answer({p, ground, clear:0}, 0, 0)
+  assert.equal(found.kind, 'likely')
+  assert.equal(found.estimate, null)
+  near(found.lo, ground+4)
+  near(found.bandMedian, ground+4+.125*.25/.4)
+  assert.ok(found.lo < found.bandMedian && found.bandMedian < found.hi)
+  assert.deepEqual(answer({p, ground, clear:0}, 1.2, 9), {kind:'open', reason:'shaded'})
+})
+
 test('without humidity the answer still works, and is wider', () => {
   const levels = sky([6,8]), alone = levels.map(({z,cover}) => ({z,cover}))
   const width = P => { const {lo,hi} = shortest(P, .8); return hi - lo }

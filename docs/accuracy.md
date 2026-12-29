@@ -6,18 +6,20 @@ hexclouds estimates the height of the underside of a cloud, the part you see fro
 2. Two forecasts are read along that line of sight: cloud cover from GFS and humidity from ECMWF. A small model, fitted to weather balloons, climbs from the ground and gives every height a chance of being the bottom of the lowest cloud layer. This does most of the work.
 3. The patch is compared with a ring of sky around it. A cloud in direct sunlight is redder and brighter than the sky behind it, so contrast shifts the chances up or down around the shadow's edge. White balance mostly cancels, because the sky went through the same camera.
 
-You get the shortest stretch of height that holds most of the chance.
+Open the height to see the range. Estimates are rounded to 100m. This is the display resolution, and errors can be much larger.
 
 So a color alone never gives a height. The same hex can come from clouds kilometers apart. Two clouds in the same photo usually get the same answer, because the forecast can't tell them apart.
 
 ## What the readings mean
 
-| Reading | When you see it | How often it is right |
+| Reading | When you see it | How often the range contains the cloud base in balloon tests |
 | --- | --- | --- |
-| **≈ 6,100m**, with a range | 80% of the chance fits within 4 km | about 3 times in 4 |
-| **5,600 - 6,700m** | Half of the chance fits within 2.5 km | about half the time |
+| **≈ 6,100m**, median of the full forecast after accounting for color | The shortest 80% range fits within 4 km | about 3 times in 4 |
+| **≈ 6,100m**, median within the likeliest band | The 80% range is wider, but half of the probability fits within 2.5 km | about half the time |
 | **Height unclear** | Neither does, the forecast has almost no cloud, or a sunlit patch only matches cloud in shadow | |
 | **Above 3,100m** | The direction or the weather is missing. Only the shadow counts, and only if the patch is in direct sunlight | |
+
+Each swatch keeps the location of a real patch in the photo. The palette favors different colors and, when possible, different estimated heights. The ranges often overlap. Five colors do not imply five distinct cloud layers.
 
 ## Checked against weather balloons
 
@@ -29,7 +31,7 @@ The model was fitted to 388 balloon launches at 21 US stations, then checked on 
 | Most likely stretch | 18% | 1.6 km | 56% |
 | No height | 15% | | |
 
-When there is a single number, it is typically 420 m off. The method this replaced only answered 35% of the same views, with a range 6 km wide.
+For the first group, the full median was typically 420 m off. That result does not apply to the estimate within the narrower 50% band. The method this replaced only answered 35% of the same views, with a range 6 km wide.
 
 It is not equally good everywhere. The range held 58% of the time in winter and 86% in autumn, and one station (Reno) managed 33%. With forecasts 12 hours old it held 73%.
 
@@ -43,7 +45,7 @@ White balance was also shifted on the example photo, from 4000 K to 9000 K. At m
 
 ## One real photo
 
-The [example](https://hexclouds.com/?example) looks out over the Pacific from Lands End in San Francisco. It reads 5,600 - 6,700m, as the most likely stretch. San Francisco airport, 23 km away and off to the side, reported broken cloud at 5.5 and 6.1 km within the hour. A weather satellite saw cloud tops from 9.3 to 10.9 km along the view, but tops say little about the underside. If the cloud in the photo belongs to that higher layer, the reading is wrong. It is one case, not proof.
+The [example](https://hexclouds.com/?example) looks out over the Pacific from Lands End in San Francisco. It reads ≈ 6,100m within a likely band of 5,600 - 6,700m. San Francisco airport, 23 km away and off to the side, reported broken cloud at 5.5 and 6.1 km within the hour. A weather satellite saw cloud tops from 9.3 to 10.9 km along the view, but tops say little about the underside. If the cloud in the photo belongs to that higher layer, the reading is wrong. It is one case, not proof.
 
 ## What can still go wrong
 

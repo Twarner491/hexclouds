@@ -73,6 +73,7 @@ async function measure(file) {
     // view, reported broken cloud at 5.5 and 6.1 km within the hour.
     const reading=readLayers(info.time,info,view,patch,profiles)
     assert.equal(reading.kind,'likely')
+    assert.ok(reading.lo<=reading.bandMedian && reading.bandMedian<=reading.hi)
     assert.ok(reading.lo>5 && reading.hi<7.5, JSON.stringify(reading))
     return {point,view,hex:patch.hex,reading}
   } finally {

@@ -19,7 +19,9 @@ test('the canonical page and its social previews work without JavaScript',()=>{
   for(const format of ['og','twitter']){
     assert.equal(meta[format+':title'],title)
     assert.equal(meta[format+':description'],meta.description)
-    assert.equal(meta[format+':image'],root+'hexclouds.png')
+    const path=format==='og'?'hexclouds.png':'hexclouds-x.png'
+    const image=new URL(meta[format+':image'])
+    assert.equal(image.origin+image.pathname,root+path)
     assert.ok(meta[format+':image:alt'].length>0)
   }
   assert.equal(meta['og:image:type'],'image/png')
@@ -29,15 +31,16 @@ test('the canonical page and its social previews work without JavaScript',()=>{
   assert.equal(page.isPartOf.name,title)
   assert.equal(page.isPartOf.url,root)
   assert.equal(page.url,root)
-  assert.equal(page.primaryImageOfPage,root+'hexclouds-square.png')
+  assert.equal(page.primaryImageOfPage,meta['og:image'])
   assert.equal(page.thumbnailUrl,meta.thumbnail)
-  assert.equal(page.thumbnailUrl,page.primaryImageOfPage)
+  assert.equal(new URL(page.thumbnailUrl).pathname,'/hexclouds-square.png')
+  assert.equal(new URL(page.thumbnailUrl).origin,new URL(root).origin)
   assert.ok(file('robots.txt').toString().includes('Sitemap: '+root+'sitemap.xml'))
   assert.ok(file('sitemap.xml').toString().includes('<loc>'+canonical+'</loc>'))
 })
 
 test('shared art is a lightweight PNG without camera metadata',()=>{
-  for(const [name,w,h] of [['hexclouds.png',1200,630],['hexclouds-square.png',800,800]]){
+  for(const [name,w,h] of [['hexclouds.png',1200,630],['hexclouds-x.png',1200,600],['hexclouds-square.png',800,800]]){
     const data=file(name)
     assert.equal(data.toString('hex',0,8),'89504e470d0a1a0a')
     assert.deepEqual([data.readUInt32BE(16),data.readUInt32BE(20)],[w,h])

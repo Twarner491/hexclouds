@@ -234,16 +234,16 @@ const lowest = 'This is the underside of the lowest cloud layer in the forecast 
 const higher = ' A cloud above that layer would be higher.'
 const explain = {
   range: lowest + 'The real one is in this range about 3 times in 4.' + higher,
-  likely: lowest + 'The forecast also allows other heights.',
+  likely: 'The forecast favors this range for the base of the lowest cloud layer. The estimate is the median within that range. Other layers may be visible.',
   clear: 'The forecast has little or no cloud along this view, so there is nothing to match this one to.',
   several: 'The forecast doesn’t favor one cloud height along this view.',
   high: 'The likely cloud in the forecast is above 14 km, higher than this method has been tested.',
   shaded: 'This patch looks like it is still in direct sunlight, but the likely cloud in the forecast is in Earth’s shadow. This is probably another cloud, higher up.',
   missing: 'There is too little weather data along this view.',
-  limit: 'If this patch is in direct sunlight, it should be above Earth’s shadow.'
+  limit: 'This is the edge of Earth’s shadow. A cloud lit by the Sun would have to be higher.'
 }
 
-function calculate(patch, point) {
+function calculate(patch, point, previewing=false) {
   if (stream && (!exposure || performance.now()-exposure.clock>1000)) {
     $('credit').hidden=true
     write('scene','')
@@ -279,8 +279,12 @@ function calculate(patch, point) {
   const {state} = illumination(now,position,view)
   const twilight = state==='dusk' || state==='late'
   const emptyWeather={profiles:[],complete:false}
-  const {profiles,complete} = upload
-    ? archive.lookup(upload.dusk && patch?.usable && (knownRay(view) || position.elevation==null) ? view : null,Boolean(handle.box))
+  // Scrubbing across swatches is read-only. Only a committed selection can
+  // change the active sightline or request additional weather columns.
+  const cached = previewing && knownRay(view) && archive.cached(view)
+  const {profiles,complete} = previewing
+    ? {profiles:cached || [],complete:Boolean(cached)}
+    : upload ? archive.lookup(upload.dusk && patch?.usable && (knownRay(view) || position.elevation==null) ? view : null,Boolean(handle.box))
     : (twilight && knownRay(view)) || position.elevation == null ? atmosphere.lookup(position,twilight ? view : unknown,now)
     : emptyWeather
   $('credit').hidden = !profiles.some(p=>p.levels.length)
@@ -330,10 +334,13 @@ function calculate(patch, point) {
     return display('Probably afterglow', (Number.isFinite(light.floor) ? 'Direct sunlight now only reaches clouds '+limit.text.toLowerCase()+'. Few clouds are that high' : 'Direct sunlight no longer reaches the clouds in this direction')+', so any color left is probably light from the glowing sky.', '',
       'Try a photo from closer to '+(light.rising ? 'sunrise' : 'sunset')+'.')
   }
+  // A shadow boundary alone says nothing about a patch lit by the sky.
+  const lit = sunlit(patch)
+  const boundary = lit ? limit : 'Height unclear'
+  const why = lit ? explain.limit : 'The color here could come from the glow of the sky, even below Earth’s shadow.'
   if (!knownRay(view)) {
     const missing = view.elevation==null ? 'viewing angle' : 'compass heading'
-    return display(limit,explain.limit,'Without a '+missing+' the cloud could be far from the local forecast.',
-      upload && limit.lo!=null ? 'If this cloud is in direct sunlight.' : '')
+    return display(boundary,why,'Without a '+missing+' the cloud could be far from the local forecast.')
   }
   const gfsOnly = complete && !archive?.loading && !profiles.every(p=>humid(p.levels))
     ? 'ECMWF’s humidity is missing here, so this uses GFS alone. ' : ''
@@ -342,8 +349,7 @@ function calculate(patch, point) {
     : complete ? gfsOnly.trim() : now<Date.UTC(2021,2,23)?'The weather archive starts on March 23, 2021.'
     : service.busy ? 'The weather service is busy. Try again later.'
     : 'Weather data is missing for part of this view.'
-  if (!complete) return display(limit,explain.limit,evidence,
-    upload && !archive.loading && limit.lo!=null ? 'If this cloud is in direct sunlight.' : '')
+  if (!complete) return display(boundary,why,evidence)
   const result = readLayers(now,observer,view,patch,profiles)
   if (result.kind === 'open') {
     return display('Height unclear',explain[result.reason],evidence)
@@ -375,6 +381,8 @@ function sample(newFrame=false) {
     aim=finder.best(aim,Boolean(stream),check)
   }
   const showPatch=finder.has(aim)
+  const pin=$('pin')
+  pin.hidden=true
   $('addDetails').hidden=!upload || (located(upload) && upload.time!=null)
   target.hidden=$('sample').hidden=!showPatch
   $('auto').hidden=!showPatch && auto
@@ -387,13 +395,23 @@ function sample(newFrame=false) {
   const point=crop.point(aim.u,aim.v)
   if (!auto && !stream) manualPoint=point
   const patch=readPatch(ctx,source,point,w,h)
-  if(upload && finder.map)palette.scan(upload,finder.map,image,archive,patch)
+  if(upload && finder.map)palette.scan(upload,finder.map,image,archive,{...patch,point})
   if(!sky.classList.contains('outside')) paint(aim,image.box)
-  write('color',patch.hex)
-  $('copyHex').setAttribute('aria-label','Copy '+patch.hex)
+  const first=palette.first || patch
+  write('color',first.hex)
+  $('sample').style.setProperty('--sample',first.hex)
+  if(!palette.first)$('copyHex').setAttribute('aria-label','Copy '+first.hex)
   if (!peek.hidden) write('peek',patch.hex)
-  sky.closest('figure').style.setProperty('--sample',patch.hex)
-  calculate(patch,point)
+  const hovered=palette.preview
+  if(hovered){
+    const {u,v}=crop.screen(hovered.point.x,hovered.point.y)
+    pin.style.left=u*100+'%'
+    pin.style.top=v*100+'%'
+    pin.hidden=false
+  }
+  sky.closest('figure').style.setProperty('--sample',hovered?.hex ?? patch.hex)
+  if(hovered)calculate(hovered,hovered.point,true)
+  else calculate(patch,point)
 }
 
 function select(u,v) {
@@ -458,7 +476,7 @@ async function copy(element,button){
   if (!hex) return
   try {
     await navigator.clipboard.writeText(hex)
-    write('feedback',hex+' copied.')
+    write('feedback',hex+' copied. '+$('value').textContent)
     button.classList.add('copied')
     clearTimeout(copied.get(button))
     copied.set(button,setTimeout(()=>button.classList.remove('copied'),1050))
@@ -471,19 +489,12 @@ async function copy(element,button){
     write('feedback',hex+' selected. Copy the selected text.')
   }
 }
-$('copyHex').onclick=()=>copy($('color'),$('copyHex'))
-const palette=paletteControl($,{copy,closeNotes:()=>notes(false),mark:item=>{
-  const pin=$('pin')
-  pin.hidden=true
-  if(!item || !upload)return
-  const image=media()
-  if(!image)return
-  const {u,v}=image.crop.screen(item.point.x,item.point.y)
-  if(u<0||v<0||u>1||v>1)return
-  pin.style.left=u*100+'%'
-  pin.style.top=v*100+'%'
-  pin.hidden=false
-}})
+const palette=paletteControl($,{copy,closeNotes:()=>notes(false),redraw:()=>sample(),
+  select:point=>{
+    const {u,v}=media().crop.screen(point.x,point.y)
+    return select(u,v)
+  }
+})
 const settings=photoSettings($,{
   original:()=>originalTags,active:()=>upload,
   beforeOpen:()=>{options(false);notes(false);palette.close(false)},

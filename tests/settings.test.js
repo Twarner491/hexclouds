@@ -123,6 +123,17 @@ test('the current swatch counts toward five unique colors and stays first as the
   }
 })
 
+test('overlapping bands can yield distinct swatches without inventing new heights',()=>{
+  const samples=[6.2,6.2,6.3,6.4,6.5,6.6,6.2].map((estimate,i)=>({
+    hex:'#'+(30+i*30).toString(16).repeat(3),rgb:Array(3).fill(30+i*30),v:i/7,score:1,
+    height:{lo:5.6,hi:7.3,estimate,text:'≈ '+estimate*1000+'m'}
+  }))
+  const picked=chooseColors(samples,samples[0])
+  assert.deepEqual(picked.map(p=>p.height.estimate),[6.2,6.6,6.5,6.4,6.3])
+  for(const p of samples)p.height=samples[0].height
+  assert.deepEqual(chooseColors(samples).map(p=>p.height.estimate),Array(5).fill(6.2))
+})
+
 test('a straight sweep down the preview reaches all four colors even as each tile lifts',()=>{
   for(const [radius,tile] of [[63,16],[76,20]]){
     const at=(down,dx=0,count=4)=>fanIndex(dx,down,radius,tile,count)

@@ -7,7 +7,7 @@ const modules = ('air almanac app archive capture clouds declination decode feat
   'optics palette photo picker print sample scale settings sky spatial sunset tsheic underside vapor view weights zones').split(' ')
 const assets = [
   '_headers','index.html','style.css','favicon.svg','touch.png',
-  'hexclouds.png','hexclouds-square.png','robots.txt','sitemap.xml',
+  'hexclouds.png','hexclouds-x.png','hexclouds-square.png','robots.txt','sitemap.xml',
   'crimson-pro-regular.woff2','jetbrains-mono-regular.woff2',
   'crimson.txt','heic.txt','icons.txt','mono.txt','zones.txt',
   'lands-end.jpg','offshore.js','places.txt',...modules.map(name=>name+'.js')

@@ -13,12 +13,12 @@ for (const [name,file] of [['Jet','jetbrains-mono'],['Crimson','crimson-pro']]) 
   }
 }
 
-function cloud(ctx,x,y,w,h,cols) {
+function cloud(ctx,x,y,w,h,cols,stroke=.5) {
   ctx.font=(w/cols/.6)+'px Jet'
   ctx.textAlign='center'
   ctx.textBaseline='middle'
-  ctx.lineWidth=.5
-  // Freeze the same instant for both formats. Set fewer, larger characters
+  ctx.lineWidth=stroke
+  // Freeze the same instant for all three formats. Set fewer, larger characters
   // for the square so the silhouette survives a small thumbnail.
   for (const cell of cloudLetters(3,w,h,cols)) {
     ctx.globalAlpha=cell.alpha
@@ -46,10 +46,10 @@ function ruler(ctx) {
   }
 }
 
-function render(w,h,draw) {
+function render(w,h,draw,paper='#fff') {
   const big=createCanvas(w*2,h*2),ctx=big.getContext('2d')
   ctx.scale(2,2)
-  ctx.fillStyle='#fff'
+  ctx.fillStyle=paper
   ctx.fillRect(0,0,w,h)
   draw(ctx)
   const out=createCanvas(w,h),output=out.getContext('2d')
@@ -60,15 +60,29 @@ function render(w,h,draw) {
   })
 }
 
-const wide=render(1200,630,ctx=>{
-  cloud(ctx,178,66,866,390,99)
+function title(ctx,x,y,px) {
   ctx.fillStyle='#202124'
-  ctx.font='84px Crimson'
-  ctx.letterSpacing='-2.94px'
-  ctx.fillText('hexclouds',600,520)
+  ctx.font=px+'px Crimson'
+  ctx.letterSpacing=(-px*.035)+'px'
+  ctx.fillText('hexclouds',x,y)
   ctx.letterSpacing='0px'
-  ruler(ctx)
-})
-const square=render(800,800,ctx=>cloud(ctx,52,161,696,450,74))
-writeFileSync(asset('hexclouds.png'),wide)
+}
+
+// The original print, centered in each viewport. Only the white margins
+// change for X. The cloud, title and scale keep their proportions.
+function card(height) {
+  return render(1200,height,ctx=>{
+    ctx.translate(0,(height-630)/2)
+    cloud(ctx,178,66,866,390,99)
+    title(ctx,600,520,84)
+    ruler(ctx)
+  })
+}
+
+const square=render(800,800,ctx=>{
+  cloud(ctx,53,129,694,410,55,694/55*.074)
+  title(ctx,400,621,93)
+},'#f9fafb')
+writeFileSync(asset('hexclouds.png'),card(630))
+writeFileSync(asset('hexclouds-x.png'),card(600))
 writeFileSync(asset('hexclouds-square.png'),square)

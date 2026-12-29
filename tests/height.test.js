@@ -29,6 +29,13 @@ test('a height keeps its unrounded estimate, and the label cannot leave its rang
   assert.ok(edge.lo <= 4.5 && edge.hi >= 4.5)
 })
 
+test('a conditional median keeps its band in the details and rounds only the label', () => {
+  const result = heightText({lo:5.61, hi:6.69, estimate:null, bandMedian:6.129})
+  assert.equal(result.text,'≈ 6,100m')
+  assert.equal(result.estimate,6.129)
+  assert.equal(result.range,'5,600 - 6,700m')
+})
+
 test('a band without an estimate is its own headline', () => {
   const result = heightText({lo: 5.61, hi: 6.69, estimate: null})
   assert.equal(result.text, '5,600 - 6,700m')
