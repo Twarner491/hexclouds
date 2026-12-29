@@ -18,7 +18,11 @@ Drop in a photo from just after sunset, or open the camera. hexclouds picks a cl
 
 You get the height of the cloud's underside with a range, usually under 2 km wide and right about 3 times in 4. When the forecast is less sure, you get the most likely stretch or no height at all. More on [how it works and how far off it is](docs/accuracy.md).
 
-Photos stay in your browser. Only a rough position and the hour go out, to look up the weather.
+For a scan or a photo missing its metadata, open the sliders beside the photo name. Enter a city or coordinates, the date and the local time. Reset brings back the details saved by the camera. Without a camera direction, you may get only a lower limit for a sunlit cloud.
+
+Hover over the color to see other colors from the clouds. Click or tap the square to open the palette, then click a hex code to copy it.
+
+Photos and city searches stay in your browser. Only a rough position and the hour go out, to look up the weather.
 
 ---
 
@@ -57,6 +61,7 @@ The code is [MIT](LICENSE). Some of what it uses has its own license:
 
 - [Open-Meteo](https://open-meteo.com/) - GFS and ECMWF forecasts, [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/)
 - [Aviation Weather Center](https://aviationweather.gov/data/api/) - airport reports
+- [GeoNames](https://download.geonames.org/export/dump/) - city names and coordinates from cities15000, sorted by population, [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/)
 - [JPL Horizons](https://ssd.jpl.nasa.gov/horizons/) and [IGRF-14](https://www.ncei.noaa.gov/products/international-geomagnetic-reference-field) - the Sun and magnetic north
 - [Crimson Pro](public/crimson.txt), [JetBrains Mono](public/mono.txt), [Font Awesome](public/icons.txt), [ts-heic](public/heic.txt) and [tz-lookup](public/zones.txt)
 
