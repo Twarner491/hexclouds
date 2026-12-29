@@ -71,14 +71,17 @@ export function chooseColors(samples,selected) {
   return selected?[selected,...picked]:picked
 }
 
-// The right edge of the hex is the hinge. Use the resting angle of each
-// tile for hit testing so making room around a color can't retrigger hover.
-const turn=11
-export function fanIndex(left,down,radius,tile,count){
-  if(down<=tile/2 || Math.abs(Math.hypot(left,down)-radius)>tile*.85)return -1
-  const slot=Math.atan2(down,left)*180/(Math.PI*turn)
-  if(slot>count+1)return -1
-  return Math.min(count,Math.max(1,Math.round(slot)))-1
+// Most of the reveal is vertical. Only the last few pixels come from
+// turning around the end of the hex. Keep hover zones fixed as tiles lift.
+const turn=2.5,slide=.48
+export function fanIndex(dx,down,radius,tile,count){
+  if(!count || down<=tile/2 || Math.abs(dx)>tile*.85)return -1
+  const center=i=>i*slide*tile+radius*Math.sin(i*turn*Math.PI/180)
+  if(down>center(count)+tile*.8)return -1
+  for(let i=1;i<count;i++){
+    if(down<(center(i)+center(i+1))/2)return i-1
+  }
+  return count-1
 }
 
 export function paletteControl($,{copy,closeNotes,mark}) {
@@ -91,6 +94,7 @@ export function paletteControl($,{copy,closeNotes,mark}) {
   const sample=$('sample')
   const hover=matchMedia('(hover:hover)')
   panel.style.setProperty('--turn',turn+'deg')
+  panel.style.setProperty('--slide',slide)
   function previewColor(index=-1){
     if(index===preview)return
     panel.children[preview]?.classList.remove('preview')
@@ -102,9 +106,9 @@ export function paletteControl($,{copy,closeNotes,mark}) {
     if(open || !items.length || !hover.matches || e.pointerType==='touch' || sample.classList.contains('quiet'))return
     const base=$('swatch').getBoundingClientRect()
     if(e.clientY<=base.bottom)return previewColor()
-    const hinge=panel.getBoundingClientRect().right
-    previewColor(fanIndex(hinge-e.clientX,e.clientY-base.y-base.height/2,
-      hinge-base.x-base.width/2,base.width,items.length))
+    const x=base.x+base.width/2
+    previewColor(fanIndex(e.clientX-x,e.clientY-base.y-base.height/2,
+      panel.getBoundingClientRect().right-x,base.width,items.length))
   }
   function visible(on,focus=false){
     previewColor()

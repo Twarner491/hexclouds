@@ -123,20 +123,20 @@ test('the current swatch counts toward five unique colors and stays first as the
   }
 })
 
-test('moving down the swatch fan reaches each color and stays on it as the fan opens wider',()=>{
+test('a straight sweep down the preview reaches all four colors even as each tile lifts',()=>{
   for(const [radius,tile] of [[63,16],[76,20]]){
-    const at=(deg,r=radius,count=4)=>{
-      const angle=deg*Math.PI/180
-      return fanIndex(r*Math.cos(angle),r*Math.sin(angle),radius,tile,count)
-    }
+    const at=(down,dx=0,count=4)=>fanIndex(dx,down,radius,tile,count)
     assert.equal(at(0),-1)
-    for(let i=0;i<4;i++){
-      assert.equal(at(11*(i+1)),i)
-      assert.equal(at(11*(i+1)+2),i)
+    const sweep=Array.from({length:tile*4},(_,y)=>at(y))
+    assert.deepEqual(sweep.filter((v,i)=>v!==sweep[i-1]),[-1,0,1,2,3,-1])
+    for(let i=1;i<=4;i++){
+      const y=tile*.65*i
+      assert.equal(at(y),i-1)
+      assert.equal(at(y+tile*.1,1),i-1)
     }
-    assert.equal(at(44,radius/2),-1)
-    assert.equal(at(44,radius,2),-1)
-    assert.equal(at(60),-1)
+    assert.equal(at(2.6*tile,tile),-1)
+    assert.equal(at(2.6*tile,0,2),-1)
+    assert.equal(at(tile,0,0),-1)
   }
 })
 
