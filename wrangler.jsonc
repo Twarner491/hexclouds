@@ -1,0 +1,21 @@
+{
+  "name": "hexclouds",
+  "main": "worker.js",
+  "compatibility_date": "2026-02-01",
+  "workers_dev": false,
+  "preview_urls": false,
+  "dev": { "host": "localhost" },
+  "observability": { "enabled": false },
+  "routes": [
+    { "pattern": "hexclouds.com", "custom_domain": true },
+    { "pattern": "www.hexclouds.com", "custom_domain": true }
+  ],
+  "assets": {
+    "directory": "./.local/site",
+    "binding": "ASSETS",
+    "run_worker_first": ["/", "/index.html", "/api/*"]
+  },
+  "ratelimits": [
+    { "name": "WEATHER_LIMIT", "namespace_id": "87269431", "simple": { "limit": 36, "period": 60 } }
+  ]
+}

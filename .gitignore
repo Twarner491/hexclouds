@@ -1,0 +1,10 @@
+.DS_Store
+.local/
+*.pem
+*.key
+*.crt
+Hexclouds.html
+.wrangler/
+.dev.vars*
+.env*
+.claude/

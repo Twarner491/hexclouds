@@ -1,0 +1,187 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+  <meta name="theme-color" content="#f9fafb">
+  <title>hexclouds</title>
+  <meta name="description" content="Use a photo or your camera to estimate how high a cloud is just after sunset.">
+  <meta name="author" content="Teddy Warner">
+  <meta name="robots" content="max-image-preview:large">
+  <link rel="canonical" href="https://hexclouds.com/">
+  <meta name="thumbnail" content="https://hexclouds.com/hexclouds-square.png">
+  <meta property="og:site_name" content="hexclouds">
+  <meta property="og:title" content="hexclouds">
+  <meta property="og:url" content="https://hexclouds.com/">
+  <meta property="og:type" content="website">
+  <meta property="og:description" content="Use a photo or your camera to estimate how high a cloud is just after sunset.">
+  <meta property="og:image" content="https://hexclouds.com/hexclouds.png">
+  <meta property="og:image:type" content="image/png">
+  <meta property="og:image:width" content="1200">
+  <meta property="og:image:height" content="630">
+  <meta property="og:image:alt" content="A sunset cloud made of hex color codes beside a kilometer scale, with hexclouds below.">
+  <meta name="twitter:card" content="summary_large_image">
+  <meta name="twitter:title" content="hexclouds">
+  <meta name="twitter:description" content="Use a photo or your camera to estimate how high a cloud is just after sunset.">
+  <meta name="twitter:image" content="https://hexclouds.com/hexclouds.png">
+  <meta name="twitter:image:alt" content="A sunset cloud made of hex color codes beside a kilometer scale, with hexclouds below.">
+  <script type="application/ld+json">
+    {
+      "@context": "https://schema.org",
+      "@type": "WebPage",
+      "name": "hexclouds",
+      "url": "https://hexclouds.com/",
+      "primaryImageOfPage": "https://hexclouds.com/hexclouds-square.png",
+      "thumbnailUrl": "https://hexclouds.com/hexclouds-square.png",
+      "isPartOf": {
+        "@type": "WebSite",
+        "name": "hexclouds",
+        "url": "https://hexclouds.com/",
+        "author": { "@type": "Person", "name": "Teddy Warner", "url": "https://theodore.net/" }
+      }
+    }
+  </script>
+  <link rel="icon" href="favicon.svg" type="image/svg+xml" sizes="any">
+  <link rel="apple-touch-icon" href="touch.png" sizes="180x180">
+  <link rel="preload" href="crimson-pro-regular.woff2" as="font" type="font/woff2" crossorigin>
+  <link rel="preload" href="jetbrains-mono-regular.woff2" as="font" type="font/woff2" crossorigin>
+  <link rel="modulepreload" href="vapor.js">
+  <link rel="stylesheet" href="style.css">
+  <script type="module" src="app.js"></script>
+</head>
+<body>
+  <main>
+    <header>
+      <div class="title">
+        <h1>hexclouds</h1>
+        <button id="aboutLink" aria-label="About hexclouds" aria-controls="about" aria-haspopup="dialog" title="How it works">
+          <svg viewBox="0 0 16 16" aria-hidden="true">
+            <circle cx="8" cy="8" r="7" fill="none" stroke="currentColor" stroke-width="1.15"/>
+            <circle cx="8" cy="4.7" r=".94"/>
+            <path d="M6.8 7H8v4.3m-1.3 0h2.6" stroke="currentColor" stroke-linecap="round" stroke-width="1.25" fill="none"/>
+          </svg>
+        </button>
+      </div>
+      <button id="try">Example</button>
+      <div class="sources" id="sources" hidden>
+        <div class="source-picker">
+          <button id="change" aria-label="Change source" title="Change source" aria-controls="options" aria-haspopup="menu" aria-expanded="false">
+            <span id="sourceIcon" aria-hidden="true"></span><span id="sourceName"></span><span class="caret" aria-hidden="true"></span>
+          </button>
+          <div id="options" role="menu" aria-label="Change source" aria-orientation="horizontal" hidden>
+            <button id="upload" role="menuitem" tabindex="-1" data-icon="image" aria-label="Choose photo">Photo</button>
+            <button id="activate" role="menuitem" tabindex="-1" data-icon="camera" aria-label="Use camera">Camera</button>
+            <button id="flip" role="menuitem" tabindex="-1" data-icon="camera-rotate" aria-label="Flip camera" hidden>Flip</button>
+          </div>
+        </div>
+        <button id="back" class="close" data-icon="xmark" aria-label="Close" title="Close"></button>
+      </div>
+    </header>
+    <input id="file" type="file" accept="image/jpeg,image/png,image/webp,image/heic,image/heif,image/avif,image/tiff,.heic,.heif" hidden>
+    <figure aria-label="Cloud height after sunset">
+      <div class="field">
+        <div id="scale" aria-hidden="true">
+          <span class="unit">km</span>
+          <div class="ticks"></div>
+          <div class="interval" hidden>
+            <span class="high"></span><span class="low"></span>
+          </div>
+          <div class="center" hidden></div>
+        </div>
+        <button id="limits" aria-label="Show range on scale" aria-pressed="false" hidden></button>
+        <div id="start">
+          <button id="openPhoto" aria-labelledby="prompt">
+            <canvas id="cloud" aria-hidden="true"></canvas>
+            <span id="prompt"><span class="desktop">Drop</span><span class="touch">Choose</span> a <u>photo of the sunset</u></span>
+            <span class="drop-prompt">Drop your photo here</span>
+          </button>
+          <button id="openCamera" data-icon="camera" aria-label="Open camera" title="Open camera"></button>
+        </div>
+        <div id="plate" role="group" hidden>
+          <div id="sky" class="picture">
+            <img id="photo" draggable="false" alt="Your photograph" hidden>
+            <video id="camera" playsinline muted autoplay hidden aria-label="Camera view"></video>
+            <canvas id="hint" aria-hidden="true"></canvas>
+            <span id="peek" hidden aria-hidden="true"></span>
+            <button id="target" type="button" aria-label="Sample a cloud. Move with the arrow keys or press Enter to select automatically." aria-describedby="color value" hidden></button>
+          </div>
+          <span class="replace" aria-hidden="true">Drop to replace</span>
+        </div>
+      </div>
+      <figcaption id="viewer" hidden>
+        <div class="result">
+          <button class="sample" id="sample" title="Copy hex code" hidden>
+            <span id="swatch"></span><span id="color"></span>
+          </button>
+          <button id="reading" aria-expanded="false" aria-controls="note" title="About this reading">
+            <span id="value"></span><span class="caret" aria-hidden="true"></span>
+          </button>
+          <aside id="note" hidden aria-label="About this reading">
+            <p id="range"></p>
+            <p id="basis"></p>
+            <a id="save" data-icon="download" download="Hexclouds.jpg" href="lands-end.jpg" hidden>Download example</a>
+            <p id="scene"></p>
+            <p id="conditions"></p>
+            <p id="credit" hidden><span>GFS and ECMWF</span> <a href="https://open-meteo.com/" target="_blank" rel="noopener noreferrer">Open-Meteo</a> <a href="https://creativecommons.org/licenses/by/4.0/" target="_blank" rel="noopener noreferrer">CC BY 4.0</a></p>
+          </aside>
+          <button id="auto" role="switch" aria-label="Auto select" aria-checked="true" title="Automatically select a sunlit cloud" hidden>
+            <span>Auto</span><span class="track" aria-hidden="true"></span>
+          </button>
+        </div>
+        <div class="guidance"><span id="guide" role="status"></span><button id="retry" class="link" hidden>Retry</button></div>
+      </figcaption>
+    </figure>
+    <dialog id="about" aria-labelledby="aboutTitle">
+      <article>
+        <div class="about-head">
+          <h2 id="aboutTitle">how this works</h2>
+          <button type="button" id="closeAbout" class="close" data-icon="xmark" aria-label="Close about" autofocus></button>
+        </div>
+        <svg id="sunset" viewBox="0 22 456 242" role="slider" tabindex="0"
+          aria-label="Sun below the horizon" aria-orientation="vertical" aria-valuemin="0" aria-valuemax="100"
+          aria-describedby="sunHelp">
+          <defs>
+            <pattern id="groundHatch" width="6" height="6" patternUnits="userSpaceOnUse" patternTransform="rotate(23)">
+              <path d="M0 0V6" stroke="black" stroke-width="1.2"/>
+            </pattern>
+          </defs>
+          <g fill="none" stroke="currentColor" stroke-linejoin="round">
+            <path id="orbit" stroke-dasharray="1 5" stroke-linecap="round" opacity=".45"/>
+            <path d="M8 105H432" stroke-dasharray="7 5" opacity=".7"/>
+            <path id="shadowEdge" stroke-dasharray="3 4" opacity=".64"/>
+            <path id="ray" stroke-width="1.65"/>
+            <path id="direction" fill="currentColor" stroke="none"/>
+            <path id="ground" stroke="none" fill="url(#groundHatch)" opacity=".65"/>
+            <path id="surface" stroke-width="1.8"/>
+            <path id="normal" opacity=".45"/>
+            <path id="perpendicular"/>
+            <path d="M326 70V105M317 105V96H326" stroke-width="1.15"/>
+            <circle cx="326" cy="105" r="4.3" fill="white" stroke-width="1.65"/>
+            <circle id="cloudPoint" cx="326" cy="70" r="3.8" stroke-width="1.6"/>
+            <g id="solarDisc">
+              <circle r="22" fill="white" stroke-dasharray="2.5 3.25" opacity=".75"/>
+              <circle r="8" fill="white" stroke-width="1.6"/>
+              <path d="M0-16V-11M0 11V16M-16 0H-11M11 0H16M-11-11L-8-8M8 8L11 11M-11 11L-8 8M8-8L11-11" stroke-width="1.45"/>
+            </g>
+          </g>
+          <g fill="currentColor" class="labels">
+            <text x="8" y="95">horizon</text>
+            <text x="326" y="142" text-anchor="middle">you</text>
+            <text x="326" y="49" text-anchor="middle" id="litLabel">sunlit cloud</text>
+            <text x="337" y="94" class="dimension">h</text>
+          </g>
+        </svg>
+        <span id="sunHelp" class="sr">Use the up and down arrows to move the sun. The cloud is directly above you. Heights are exaggerated.</span>
+        <div class="explanation">
+          <p>Ever wonder why some clouds are still pink when the ones below them have already gone gray? Because the earth is curved the sun “sets” at different times for different altitudes!</p>
+          <p>If you know where you’re standing and what time it is, you can work out how high the sunlight still reaches. The weather forecast says which clouds are up there, and a cloud’s hex code hints at whether it’s still in that light.</p>
+        </div>
+        <p class="byline">by <a href="https://theodore.net/" rel="noopener" target="_blank">Teddy</a></p>
+      </article>
+    </dialog>
+    <div class="sr" role="status" id="feedback"></div>
+    <div class="message" hidden id="message"><span id="status"></span><button id="cancel" class="link" hidden>Cancel</button></div>
+    <noscript>Enable JavaScript to choose a photo or use your camera.</noscript>
+  </main>
+</body>
+</html>
