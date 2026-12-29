@@ -82,5 +82,5 @@ export function readPatch(ctx, source, point, width, height) {
   const avg = colorOf(ring.filter(p => light(p) >= .2*bright).flat())
   const contrast = Math.max(...texture) - Math.min(...texture)
   const usable = opaque && color.exposed && contrast >= 9 && !sharp
-  return { ...color, usable, warm:usable && color.warm, sharp, surround:avg.linear, contrast }
+  return { ...color, opaque, usable, warm:usable && color.warm, sharp, surround:avg.linear, contrast }
 }

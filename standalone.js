@@ -4,6 +4,8 @@ import { readFileSync, writeFileSync } from 'node:fs'
 const read = name => readFileSync(new URL('./public/' + name, import.meta.url))
 const data = (type, bytes) => 'data:' + type + ';base64,' + bytes.toString('base64')
 const script = name => read(name).toString()
+  .replace("fetch('./places.txt')", () =>
+    "fetch('" + data('text/plain;charset=utf-8',read('places.txt')) + "')")
   .replace("() => './heic.js'", () =>
     "() => URL.createObjectURL(new Blob(["+JSON.stringify(script('heic.js'))+"],{type:'text/javascript'}))")
   .replace(/from '(\.\/[a-z]+\.js)'/g, (_,src) =>

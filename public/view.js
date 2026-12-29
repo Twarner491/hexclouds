@@ -107,26 +107,27 @@ export function photoView(info, x, y) {
       width <= 0 || height <= 0 || x < 0 || x > width || y < 0 || y > height) return null
   const heading = Number.isFinite(bearing) && bearing >= 0 && bearing < 360 ? bearing : null
   const u = x - width/2, v = height/2 - y
-  if (!horizon) {
+  const manual=info.manualPitch && Number.isFinite(cameraPitch) && Math.abs(cameraPitch)<=90
+  if (!horizon && !(manual && usableLens(info,width,height))) {
     // CameraElevationAngle describes the optical axis. Without measured
     // roll, projecting it to a point elsewhere in the image is ambiguous.
     if (Number.isFinite(cameraPitch) && Math.abs(cameraPitch) <= 90 && sameFrame(info,width,height) &&
         Math.abs(u) <= .5 && Math.abs(v) <= .5) {
-      return { elevation:cameraPitch, bearing:heading, pitchOnly:true, tiltError:sensorError }
+      return { elevation:cameraPitch, bearing:heading, pitchOnly:true, ...(manual && {manual:true}), tiltError:manual?frameError:sensorError }
     }
     return info.gravity ? levelView(info,u,v,heading) : null
   }
-  if (!usableLens(info,width,height) || !Number.isFinite(horizon.y) ||
-      !Number.isFinite(horizon.slope) || horizon.y < 0 || horizon.y > 1) return null
+  if (!usableLens(info,width,height) || (!manual && (!Number.isFinite(horizon.y) ||
+      !Number.isFinite(horizon.slope) || horizon.y < 0 || horizon.y > 1))) return null
 
   const focal = focal35 * Math.hypot(width,height) / Math.hypot(36,24)
-  const roll = -Math.atan(horizon.slope)
+  const roll = manual ? 0 : -Math.atan(horizon.slope)
   const c = Math.cos(roll), s = Math.sin(roll)
   // The sea horizon dips below horizontal at an elevated viewpoint.
   // Without an altitude the visible horizon is the zero reference.
   const altitude = Number.isFinite(elevation) ? Math.max(0,elevation) : 0
   const dip = Math.acos(6371000 / (6371000 + altitude))
-  const pitch = Math.atan2((horizon.y - .5) * height * c, focal) - dip
+  const pitch = manual ? cameraPitch*rad : Math.atan2((horizon.y - .5) * height * c, focal) - dip
   // Compare two estimates of the optical axis, not the off-center ray.
   // A discrepancy over 5° is a conflict check, not an accuracy claim.
   if (Number.isFinite(cameraPitch) && Math.abs(cameraPitch - pitch/rad) > 5) return null
@@ -137,7 +138,8 @@ export function photoView(info, x, y) {
   return {
     elevation: Math.atan2(vertical,Math.hypot(right,forward))/rad,
     bearing: heading == null ? null : (heading + Math.atan2(right,forward)/rad + 360) % 360,
-    tiltError: info.focalAspect == null ? frameError : horizonError
+    ...(manual && {manual:true}),
+    tiltError: manual || info.focalAspect == null ? frameError : horizonError
   }
 }
 

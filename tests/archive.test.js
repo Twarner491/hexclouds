@@ -50,6 +50,36 @@ test('ordinary photos fetch only rounded cells for the active ray, with no repea
   assert.equal(archive.controller.signal.aborted,true)
 })
 
+test('opening the palette can fill five extra cells per photo without displacing the active reading',async t=>{
+  const fetch=server(t),update=t.mock.fn()
+  const archive=new PhotoArchive(info,update,[])
+  const east={elevation:10,bearing:90}
+  archive.lookup(west,false)
+  await setImmediate()
+  const before=fetch.mock.calls.length,key=archive.key
+  assert.equal(archive.cached(east),null)
+  assert.equal(fetch.mock.calls.length,before)
+  assert.equal(await archive.fillPalette([east,west,east]),true)
+  assert.ok(archive.cached(east))
+  await archive.fillPalette([{elevation:5,bearing:0},{elevation:6,bearing:180}])
+  assert.equal(await archive.fillPalette([east,west]),false)
+  assert.equal(archive.key,key)
+  assert.equal(archive.lookup(west,false).complete,true)
+  assert.equal(update.mock.calls.length,1)
+  assert.ok(fetch.mock.calls.length<=before+5)
+  archive.close()
+})
+
+test('scans older than the forecast archive skip weather requests for the reading and palette',async t=>{
+  const fetch=server(t)
+  const archive=new PhotoArchive({...info,time:Date.UTC(1997,8,3)},()=>{},[])
+  assert.deepEqual(archive.lookup(west,false),{profiles:[],complete:false})
+  assert.equal(archive.loading,false)
+  assert.equal(await archive.fillPalette([west]),false)
+  assert.equal(fetch.mock.calls.length,0)
+  archive.close()
+})
+
 test('a stalled body still allows partial updates and leaves the archive idle after timeout',async t=>{
   t.mock.timers.enable({apis:['setTimeout']})
   const fetch=server(t)

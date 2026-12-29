@@ -30,7 +30,34 @@ export class PhotoArchive {
     return this.entries.get(id)
   }
 
+  // A palette scan must never change the active sightline, cancel the
+  // user's pending lookup, or fetch a new forecast for each pixel.
+  cached(view) {
+    const profiles=cells(this.info,view).map(cell=>this.find(cell).data)
+    return profiles.every(Boolean) ? profiles : null
+  }
+
+  // Only a deliberate palette open can fill gaps outside the active ray.
+  // Complete the least expensive views first with a small per-photo budget.
+  async fillPalette(views) {
+    if(this.controller.signal.aborted || this.info.time<Date.UTC(2021,2,23))return false
+    const groups=views.map(view=>cells(this.info,view).map(p=>this.find(p))
+      .filter(r=>!r.data && !r.pending && !this.active?.includes(r)))
+    const rows=new Set()
+    this.remaining??=5
+    for(const group of groups.sort((a,b)=>a.length-b.length)){
+      if(group.some(r=>r.retry>Date.now()))continue
+      const needed=new Set([...rows,...group])
+      if(needed.size<=this.remaining)for(const r of group)rows.add(r)
+    }
+    if(!rows.size)return false
+    this.remaining-=rows.size
+    await this.fetch([...rows])
+    return !this.controller.signal.aborted
+  }
+
   lookup(view,dragging) {
+    if(this.info.time<Date.UTC(2021,2,23))view=null
     if (!view) {
       clearTimeout(this.timer)
       this.key=''
@@ -75,13 +102,12 @@ export class PhotoArchive {
         if (!row.data || row.unchecked) {
           row.retry=Date.now()+60_000
           if (!row.again && !signal.aborted) {
-            row.again=true
-            this.again=setTimeout(this.update,60_100)
+            row.again=setTimeout(this.update,60_100)
           }
         }
         // Publish available columns even if another request is still slow.
         // Coalesce cells completed together into one image resample.
-        if (!signal.aborted && this.active.includes(row) && !this.queued) {
+        if (!signal.aborted && this.active?.includes(row) && !this.queued) {
           this.queued=true
           queueMicrotask(()=>{
             this.queued=false
@@ -95,6 +121,6 @@ export class PhotoArchive {
   close() {
     this.controller.abort()
     clearTimeout(this.timer)
-    clearTimeout(this.again)
+    for(const row of this.entries.values())clearTimeout(row.again)
   }
 }

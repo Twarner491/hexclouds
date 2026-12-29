@@ -17,6 +17,8 @@ import { picker } from './picker.js'
 import { decodePhoto, measureView } from './decode.js'
 import { sunsetDiagram } from './sunset.js'
 import { PhotoArchive } from './archive.js'
+import { photoSettings } from './settings.js'
+import { paletteControl } from './palette.js'
 
 const $ = id => document.getElementById(id)
 for (const control of document.querySelectorAll('[data-icon]')) {
@@ -34,7 +36,7 @@ const home = $('start')
 let returnFocus, gpsMessage = ''
 let photo = $('photo')
 const finder = new CloudFinder($('hint'))
-let upload, archive, auto=true
+let upload, originalTags, archive, auto=true
 const preview = () => Boolean(upload?.example)
 const located = m => Number.isFinite(m.lat) && Number.isFinite(m.lon)
 const target = $('target')
@@ -147,6 +149,8 @@ function showViewer(origin,moveFocus=true) {
   $('activate').hidden=Boolean(stream)
   $('flip').hidden=$('retry').hidden=true
   $('save').hidden=!preview()
+  $('settings').hidden=!upload
+  $('settings').classList.remove('edited')
   const source=stream ? 'Camera' : preview() ? 'Example' : 'Photo'
   const symbol=$('sourceIcon')
   if(upload) {
@@ -176,8 +180,9 @@ function photoScene(m) {
     hour:'2-digit',minute:'2-digit',hourCycle:'h23',timeZoneName:'short'
   }))
   else if(m.localTime) info.push(m.localTime.slice(0,16).replace('T',' '))
-  if(!m.example && located(m)) {
+  if((!m.example || m.edited) && located(m)) {
     const accuracy=m.accuracy>0 ? ' ±'+Math.ceil(m.accuracy)+'m' : ''
+    if(m.city)info.push(m.city+' (city center)')
     info.push(m.lat.toFixed(3)+'°, '+m.lon.toFixed(3)+'°'+accuracy)
   }
   return info.length ? info.join('\n')+(m.inferred?'\nTime zone inferred from location.':'') : ''
@@ -255,11 +260,7 @@ function calculate(patch, point) {
       : !located(upload) ? 'No location' : 'Time unknown'
     write('scene',upload.scene)
     $('credit').hidden=true
-    const stripped = !located(upload) && (upload.localTime || now!=null)
-    return display(missing, 'Cloud height depends on the Sun’s position when the photo was taken. '+(stripped
-      ? 'Phones often remove the location when a photo is shared or picked. On iPhone, open Options at the top of the photo picker and turn on Location. On Android, pick the original from Files.'
-      : 'The original file often keeps details that disappear when a photo is shared.'), '',
-      patch ? 'Use the original photo with its time and location.' : 'Try a cloud photo with its time and location saved.')
+    return display(missing,'Enter where and when the photo was taken to find the Sun’s position.', '', '')
   }
   if (position?.accuracy>35_000) {
     $('credit').hidden=true
@@ -291,6 +292,7 @@ function calculate(patch, point) {
   const assumed = elevation==null ? '\nCamera assumed at sea level' : ''
   if (upload) {
     const angle=view.elevation==null ? 'Tilt unknown, 5° to overhead'
+      : view.manual ? 'View '+degree(view.elevation)+' from entered tilt'
       : view.pitchOnly ? 'Camera tilt '+degree(view.elevation)+' from EXIF'
       : view.level ? 'View '+degree(view.elevation)+' from the phone’s tilt sensor'
       : 'View '+degree(view.elevation)+' from sea horizon'
@@ -331,15 +333,19 @@ function calculate(patch, point) {
   }
   if (!knownRay(view)) {
     const missing = view.elevation==null ? 'viewing angle' : 'compass heading'
-    return display(limit,explain.limit,'Without a '+missing+' the cloud could be far from the local forecast.')
+    return display(limit,explain.limit,'Without a '+missing+' the cloud could be far from the local forecast.'+
+      (upload?' Add camera details in photo settings if you know them.':''),
+      upload && limit.lo!=null ? 'If this cloud is in direct sunlight.' : '')
   }
   const gfsOnly = complete && !archive?.loading && !profiles.every(p=>humid(p.levels))
     ? 'ECMWF’s humidity is missing here, so this uses GFS alone. ' : ''
   const evidence = stream ? gfsOnly + explainWeather(profiles,now,complete,view)
     : archive.loading ? 'Checking the weather archive…'
-    : complete ? gfsOnly.trim() : service.busy ? 'The weather service is busy. Try again later.'
+    : complete ? gfsOnly.trim() : now<Date.UTC(2021,2,23)?'The weather archive starts on March 23, 2021.'
+    : service.busy ? 'The weather service is busy. Try again later.'
     : 'Weather data is missing for part of this view.'
-  if (!complete) return display(limit,explain.limit,evidence)
+  if (!complete) return display(limit,explain.limit,evidence,
+    upload && !archive.loading && limit.lo!=null ? 'If this cloud is in direct sunlight.' : '')
   const result = readLayers(now,observer,view,patch,profiles)
   if (result.kind === 'open') {
     return display('Height unclear',explain[result.reason],evidence)
@@ -372,6 +378,8 @@ function sample(newFrame=false) {
     aim=finder.best(aim,Boolean(stream),check)
   }
   const showPatch=finder.has(aim)
+  $('addDetails').hidden=!upload || (located(upload) && upload.time!=null)
+  if(upload && finder.map)palette.scan(upload,finder.map,image,archive)
   target.hidden=$('sample').hidden=!showPatch
   $('auto').hidden=!showPatch && auto
   if (!showPatch) {
@@ -385,7 +393,7 @@ function sample(newFrame=false) {
   const patch=readPatch(ctx,source,point,w,h)
   if(!sky.classList.contains('outside')) paint(aim,image.box)
   write('color',patch.hex)
-  $('sample').setAttribute('aria-label','Copy '+patch.hex)
+  $('copyHex').setAttribute('aria-label','Copy '+patch.hex)
   if (!peek.hidden) write('peek',patch.hex)
   sky.closest('figure').style.setProperty('--sample',patch.hex)
   calculate(patch,point)
@@ -447,28 +455,59 @@ function dismissNote(e) {
 }
 document.addEventListener('pointerdown',dismissNote)
 document.addEventListener('focusin',dismissNote)
-let copyTimer
-$('sample').onclick=async()=>{
-  const hex=$('color').textContent
+const copied=new WeakMap()
+async function copy(element,button){
+  const hex=element.textContent
   if (!hex) return
   try {
     await navigator.clipboard.writeText(hex)
     write('feedback',hex+' copied.')
-    $('sample').classList.add('copied')
-    clearTimeout(copyTimer)
-    copyTimer=setTimeout(()=>$('sample').classList.remove('copied'),1050)
+    button.classList.add('copied')
+    clearTimeout(copied.get(button))
+    copied.set(button,setTimeout(()=>button.classList.remove('copied'),1050))
   } catch {
     const range=document.createRange()
-    range.selectNodeContents($('color'))
+    range.selectNodeContents(element)
     const selection=window.getSelection()
     selection.removeAllRanges()
     selection.addRange(range)
     write('feedback',hex+' selected. Copy the selected text.')
   }
 }
+$('copyHex').onclick=()=>copy($('color'),$('copyHex'))
+const palette=paletteControl($,{copy,closeNotes:()=>notes(false),mark:item=>{
+  const pin=$('pin')
+  pin.hidden=true
+  if(!item || !upload)return
+  const image=media()
+  if(!image)return
+  const {u,v}=image.crop.screen(item.point.x,item.point.y)
+  if(u<0||v<0||u>1||v>1)return
+  pin.style.left=u*100+'%'
+  pin.style.top=v*100+'%'
+  pin.hidden=false
+}})
+const settings=photoSettings($,{
+  original:()=>originalTags,active:()=>upload,
+  beforeOpen:()=>{options(false);notes(false);palette.close(false)},
+  apply:tags=>{
+    const info=preparePhoto(tags,photo,preview(),tags!==originalTags)
+    handle.cancel()
+    archive.close()
+    palette.reset()
+    attachPhoto(info)
+    $('settings').classList.toggle('edited',info.edited)
+    finder.reset()
+    aim=null
+    sample()
+  }
+})
+$('addDetails').onclick=settings.open
 document.addEventListener('keydown', e=>{
   if (e.key!=='Escape' || $('about').open) return
-  if (!$('options').hidden) options(false,true)
+  if(settings.access())settings.close(true)
+  else if(palette.escape())return
+  else if (!$('options').hidden) options(false,true)
   else if (pending) cancelPending()
   else if (!$('note').hidden) { notes(false); $('reading').focus({preventScroll:true}) }
   else if ($('limits').getAttribute('aria-pressed')==='true') $('limits').setAttribute('aria-pressed','false')
@@ -552,6 +591,9 @@ function begin(origin, label) {
 
 function release() {
   session++
+  settings.close()
+  palette.reset()
+  originalTags=null
   handle.cancel()
   manualPoint=null
   peek.hidden=true
@@ -741,6 +783,21 @@ async function startCamera(origin, facing='environment') {
   }
 }
 
+function preparePhoto(raw,image,example,edited=false) {
+  const info=resolvePhoto(raw)
+  Object.assign(info,measureView(image,info),{raw,example,edited})
+  info.dusk=located(info) && !(info.accuracy>35_000) && info.time!=null && illumination(info.time,info,unknown).state==='dusk'
+  info.scene=photoScene(info)
+  return info
+}
+function attachPhoto(info) {
+  upload=info
+  archive=new PhotoArchive(info,()=>{
+    if(upload!==info)return
+    sample()
+    palette.refresh()
+  })
+}
 async function openPhoto(file,origin,example=false,moveFocus=true) {
   if (!file) return
   const task=begin(origin,'Opening photo…')
@@ -750,13 +807,7 @@ async function openPhoto(file,origin,example=false,moveFocus=true) {
     const [metadata,image]=await Promise.all([readMetadata(file),decodePhoto(file,task)])
     if (pending!==task) return
     decoded=image
-    info=resolvePhoto(metadata)
-    Object.assign(info,measureView(decoded,info))
-    info.dusk=located(info) && info.time!=null && illumination(info.time,info,unknown).state==='dusk'
-    // The example flag controls presentation only. Selection, EXIF, view,
-    // weather and the estimator use the same code for every photograph.
-    info.example=example
-    info.scene=photoScene(info)
+    info=preparePhoto(metadata,decoded,example)
   } catch {
     if (pending!==task) return
     cancelPending()
@@ -767,8 +818,8 @@ async function openPhoto(file,origin,example=false,moveFocus=true) {
   }
   pending=null
   release()
-  upload=info
-  archive=new PhotoArchive(info,()=>{ if(upload===info) sample() })
+  originalTags=info.raw
+  attachPhoto(info)
   decoded.id='photo'
   decoded.alt=example ? 'Evening clouds over the Pacific at Lands End' : 'Your photograph'
   decoded.draggable=false
