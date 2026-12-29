@@ -439,7 +439,8 @@ figure:has(.outside) .result { opacity:.6 }
 .tile {
   width:var(--tile); height:var(--tile);
   border-radius:4px;
-  background:var(--sample); box-shadow:inset 0 0 0 1px #0002;
+  background:var(--sample);
+  box-shadow:inset 0 0 0 1px #0002,0 0 0 var(--seam,0px) var(--paper);
 }
 #color,.paint span:last-child { user-select:text }
 #reading {
@@ -736,7 +737,8 @@ figure:has(.outside) .result { opacity:.6 }
   width:calc(10px + var(--tile) + var(--gap)); padding:0 var(--gap) 0 10px;
 }
 #paletteToggle:disabled { cursor:default }
-#paletteToggle:focus-visible { outline-offset:-2px }
+#paletteToggle:focus-visible { outline:0 }
+#paletteToggle:focus-visible .tile { outline:2px solid var(--ink); outline-offset:2px }
 #copyHex { text-align:left }
 #palette {
   position:absolute; inset-inline:var(--pad); top:calc(50% - var(--step)/2);
@@ -750,27 +752,17 @@ figure:has(.outside) .result { opacity:.6 }
 .result:has(#palette:not([inert])) {
   margin-bottom:calc(var(--rows) * var(--step) - (var(--caption) - var(--step))/2);
 }
-.paint,#copyPalette {
+.paint {
   position:absolute; top:0; left:0; width:100%; height:var(--step); min-height:0;
   display:grid; grid-template-columns:var(--tile) 1fr; gap:var(--gap);
   align-items:center; text-align:left; border-radius:4px;
-}
-.paint {
   z-index:calc(5 - var(--i)); transform-origin:100% 50%;
   transform:translateY(0) rotate(0deg);
 }
-.paint span:last-child,#copyPalette { opacity:0 }
+.paint span:last-child { opacity:0 }
 #palette:not([inert]) .paint { transform:translateY(calc(var(--i) * var(--step))) rotate(0deg) }
-#palette:not([inert]) .paint span:last-child,#palette:not([inert]) #copyPalette { opacity:1 }
-#copyPalette {
-  top:auto; bottom:0; color:var(--faint); font-size:.94em;
-  visibility:hidden; white-space:nowrap;
-}
-#palette:not([inert]) #copyPalette { visibility:visible }
-#copyPalette svg { grid-area:1/1; justify-self:center; width:1em; height:1em }
-#copyPalette svg+svg,#copyPalette.copied svg:first-child { display:none }
-#copyPalette.copied svg+svg { display:block }
-#copyHex.copied #color,.paint.copied span:last-child,#copyPalette.copied span:first-of-type { visibility:hidden }
+#palette:not([inert]) .paint span:last-child { opacity:1 }
+#copyHex.copied #color,.paint.copied span:last-child { visibility:hidden }
 #copyHex.copied::after,#palette:not([inert]) .copied::after {
   content:"Copied"; position:absolute; left:calc(var(--tile) + var(--gap)); color:var(--faint);
 }
@@ -782,41 +774,62 @@ figure:has(.outside) .result { opacity:.6 }
 }
 #pin:not([hidden]) + #target { opacity:0 }
 @media (hover:hover) {
-  #details button:not(#applyDetails):hover,#copyPalette:hover { color:var(--ink) }
+  #details button:not(#applyDetails):hover { color:var(--ink) }
   #details #applyDetails:hover { background:#e8eaed }
   #cities [role=option]:hover { background:var(--tint) }
   .paint:hover span:last-child { text-decoration:underline 1px var(--faint); text-underline-offset:.18em }
-  /* A single continuous hit area catches the gaps between rotating tiles. */
+  /* One fixed hit area bridges the arc, including the spaces between tiles. */
   #sample:hover:not(.quiet) #paletteToggle:enabled[aria-expanded=false]::after {
     content:""; position:absolute; top:100%; left:0;
-    width:calc(10px + var(--tile) + var(--gap) + 7ch); height:2.25rem;
+    width:calc(10px + var(--tile) + var(--gap) + 7ch);
+    height:calc(var(--tile) * 3.05);
+    clip-path:polygon(0 0,100% 0,74% 100%,8% 100%);
   }
+  #sample:hover:not(.quiet):has(#paletteToggle:enabled[aria-expanded=false]) { --seam:1.4px }
   #sample:hover:not(.quiet) #palette[inert] { visibility:visible }
-  #sample:hover:not(.quiet) #palette[inert] .paint { transform:translateY(0) rotate(calc(-6deg * var(--i))) }
+  #sample:hover:not(.quiet) #palette[inert] .paint {
+    transform:translateY(0) rotate(calc(-1 * var(--turn) * var(--i) - var(--lift,0deg)));
+  }
+  #palette[inert] .paint.preview { z-index:5; --lift:2deg }
+  #palette[inert] .paint.preview ~ .paint { --lift:5deg }
+  #palette[inert] .paint.preview .tile {
+    scale:1.15; box-shadow:inset 0 0 0 1px #0002,0 0 0 1.6px var(--paper),0 2px 5px #0002;
+  }
+  #palette:not([inert]) .paint:hover .tile { scale:1.09 }
   @container (max-width:34rem) {
     #viewer:has(#sample:hover:not(.quiet) #paletteToggle:enabled[aria-expanded=false]) .guidance {
-      translate:0 1.4rem;
+      translate:0 2.2rem;
     }
   }
 }
 @media (prefers-reduced-motion:no-preference) {
   #details { transform-origin:calc(100% - 3rem) top; transition:opacity 145ms ease,transform 195ms var(--ease) }
   .guidance { transition:translate 180ms var(--ease) }
-  .paint { transition:transform 180ms cubic-bezier(.2,0,0,1) }
-  .paint span:last-child,#copyPalette { transition:opacity 95ms ease }
+  .tile { transition:scale 145ms cubic-bezier(.2,0,0,1),box-shadow 130ms ease }
+  .paint { transition:transform 175ms cubic-bezier(.25,.65,.35,1) }
+  /* The outermost leaf leads the opening. Keep the return simultaneous. */
+  #sample:hover:not(.quiet) #palette[inert] .paint {
+    transition:transform 260ms cubic-bezier(.22,.9,.26,1) calc((var(--rows) - var(--i)) * 10ms);
+  }
+  #sample:hover:not(.quiet) #palette[inert]:has(.preview) .paint {
+    transition:transform 145ms cubic-bezier(.2,0,0,1);
+  }
+  .paint span:last-child { transition:opacity 95ms ease }
   #palette { transition:visibility 0s linear 180ms }
   #palette:not([inert]),#sample:hover:not(.quiet) #palette { transition-delay:0s }
-  #palette:not([inert]) .paint { transition-duration:250ms }
-  #palette:not([inert]) .paint span:last-child { transition:opacity 145ms ease 75ms }
-  #palette:not([inert]) #copyPalette { transition:opacity 145ms ease 120ms }
+  #palette:not([inert]) .paint { transition:transform 265ms cubic-bezier(.2,.84,.26,1) }
+  #palette:not([inert]) .paint span:last-child {
+    transition:opacity 130ms ease calc(52ms + var(--i)*16ms);
+  }
   @starting-style {
     #details { opacity:0; transform:translateY(-4px) scale(.986) }
     #sample:hover:not(.quiet) #palette[inert] .paint { transform:translateY(0) rotate(0deg) }
   }
 }
 @media (prefers-reduced-motion:reduce) {
-  #palette { transition:opacity 100ms ease }
-  @starting-style { #palette:not([inert]) { opacity:0 } }
+  #palette { opacity:0; transition:opacity 100ms ease }
+  #palette:not([inert]),#sample:hover:not(.quiet) #palette[inert] { opacity:1 }
+  #palette[inert] .paint.preview .tile,#palette:not([inert]) .paint:hover .tile { scale:1 }
 }
 @container (max-width:40rem) {
   #viewer { --step:1.88rem }

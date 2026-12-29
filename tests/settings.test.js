@@ -7,7 +7,7 @@ import {readMetadata} from '../public/metadata.js'
 import {photoView} from '../public/view.js'
 import {illumination} from '../public/optics.js'
 import {PhotoArchive} from '../public/archive.js'
-import {candidates,chooseColors} from '../public/palette.js'
+import {candidates,chooseColors,fanIndex} from '../public/palette.js'
 import {coverage} from '../public/mask.js'
 
 const here={lat:37.8,lon:-122.5}
@@ -120,6 +120,23 @@ test('the current swatch counts toward five unique colors and stays first as the
     assert.equal(new Set(colors.map(c=>c.hex)).size,5)
     assert.deepEqual(chooseColors([color],selected),[selected])
     assert.ok(colors.slice(1).every(c=>samples.includes(c)))
+  }
+})
+
+test('moving down the swatch fan reaches each color and stays on it as the fan opens wider',()=>{
+  for(const [radius,tile] of [[63,16],[76,20]]){
+    const at=(deg,r=radius,count=4)=>{
+      const angle=deg*Math.PI/180
+      return fanIndex(r*Math.cos(angle),r*Math.sin(angle),radius,tile,count)
+    }
+    assert.equal(at(0),-1)
+    for(let i=0;i<4;i++){
+      assert.equal(at(11*(i+1)),i)
+      assert.equal(at(11*(i+1)+2),i)
+    }
+    assert.equal(at(44,radius/2),-1)
+    assert.equal(at(44,radius,2),-1)
+    assert.equal(at(60),-1)
   }
 })
 

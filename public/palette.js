@@ -4,7 +4,6 @@ import {photoView} from './view.js'
 import {illumination,knownRay,readLayers,sunlit} from './optics.js'
 import {heightText,floorText} from './height.js'
 import {node} from './photo.js'
-import {icon} from './icons.js'
 
 // Scan the whole detector mask, including parts outside the example crop.
 // Keep the strongest cloud in each tile, then sample the actual 15px patch.
@@ -72,21 +71,48 @@ export function chooseColors(samples,selected) {
   return selected?[selected,...picked]:picked
 }
 
+// The right edge of the hex is the hinge. Use the resting angle of each
+// tile for hit testing so making room around a color can't retrigger hover.
+const turn=11
+export function fanIndex(left,down,radius,tile,count){
+  if(down<=tile/2 || Math.abs(Math.hypot(left,down)-radius)>tile*.85)return -1
+  const slot=Math.atan2(down,left)*180/(Math.PI*turn)
+  if(slot>count+1)return -1
+  return Math.min(count,Math.max(1,Math.round(slot)))-1
+}
+
 export function paletteControl($,{copy,closeNotes,mark}) {
   const toggle=$('paletteToggle'),panel=$('palette')
   const canvas=document.createElement('canvas')
   canvas.width=canvas.height=15
   const ctx=canvas.getContext('2d',{willReadFrequently:true})
   ctx.imageSmoothingQuality='high'
-  let version=0,active,items=[],job,open=false
+  let version=0,active,items=[],job,open=false,preview=-1
   const sample=$('sample')
+  const hover=matchMedia('(hover:hover)')
+  panel.style.setProperty('--turn',turn+'deg')
+  function previewColor(index=-1){
+    if(index===preview)return
+    panel.children[preview]?.classList.remove('preview')
+    preview=index
+    panel.children[preview]?.classList.add('preview')
+    mark(items[index] ?? null)
+  }
+  sample.onpointermove=e=>{
+    if(open || !items.length || !hover.matches || e.pointerType==='touch' || sample.classList.contains('quiet'))return
+    const base=$('swatch').getBoundingClientRect()
+    if(e.clientY<=base.bottom)return previewColor()
+    const hinge=panel.getBoundingClientRect().right
+    previewColor(fanIndex(hinge-e.clientX,e.clientY-base.y-base.height/2,
+      hinge-base.x-base.width/2,base.width,items.length))
+  }
   function visible(on,focus=false){
+    previewColor()
     open=on
     toggle.setAttribute('aria-expanded',String(on))
     panel.inert=!on
     panel.setAttribute('aria-hidden',String(!on))
     if(!on){
-      mark(null)
       sample.classList.add('quiet')
       if(focus)toggle.focus({preventScroll:true})
       return
@@ -120,7 +146,7 @@ export function paletteControl($,{copy,closeNotes,mark}) {
     active.anchor=active.selected.hex
     items=colors.slice(1)
     toggle.disabled=!items.length
-    $('viewer').style.setProperty('--rows',colors.length)
+    $('viewer').style.setProperty('--rows',items.length)
     panel.replaceChildren()
     for(const [i,item] of items.entries()){
       const row=document.createElement('button')
@@ -134,22 +160,10 @@ export function paletteControl($,{copy,closeNotes,mark}) {
       row.append(chip,hex)
       label(row,item)
       row.onclick=()=>copy(hex,row)
-      row.onmouseenter=row.onfocus=()=>mark(item)
-      row.onmouseleave=row.onblur=()=>mark(null)
+      row.onpointermove=row.onfocus=()=>previewColor(i)
+      row.onpointerleave=row.onblur=()=>previewColor()
       panel.append(row)
     }
-    if(!items.length)return
-    const all=document.createElement('button')
-    all.id='copyPalette'
-    all.innerHTML=icon('copy')+icon('check')+'<span>Copy '+colors.length+'</span>'
-    const codes=document.createElement('span')
-    codes.className='sr'
-    codes.setAttribute('aria-hidden','true')
-    codes.textContent=colors.map(p=>p.hex).join('\n')
-    all.append(codes)
-    all.setAttribute('aria-label','Copy '+colors.length+' colors')
-    all.onclick=()=>copy(codes,all,colors.length+' colors')
-    panel.append(all)
   }
   function label(row,item){
     const height=item.height?.text
@@ -204,7 +218,7 @@ export function paletteControl($,{copy,closeNotes,mark}) {
     if(!items.length)return
     const {info,archive,samples}=active
     for(const patch of open?items:samples)patch.height=readHeight(info,archive,patch.point,patch)
-    if(!open)paint()
+    if(!open && preview<0)paint()
     else for(const [i,item] of items.entries())label(panel.children[i],item)
   }
   // Don't rank the entire photo on every pixel of a drag.
@@ -216,7 +230,10 @@ export function paletteControl($,{copy,closeNotes,mark}) {
     if(items.length)visible(!open,e.detail===0)
   }
   sample.addEventListener('focusin',prepare)
-  sample.onpointerleave=()=>sample.classList.remove('quiet')
+  sample.onpointerleave=()=>{
+    sample.classList.remove('quiet')
+    if(!open)previewColor()
+  }
   sample.onpointerenter=()=>{sample.classList.remove('quiet');prepare()}
   sample.onkeydown=e=>{
     if(!open){
@@ -238,6 +255,7 @@ export function paletteControl($,{copy,closeNotes,mark}) {
   function escape(){
     if(open){visible(false,true);return true}
     if(!items.length || sample.classList.contains('quiet') || !sample.matches(':hover'))return false
+    previewColor()
     sample.classList.add('quiet')
     return true
   }

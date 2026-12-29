@@ -453,12 +453,12 @@ function dismissNote(e) {
 document.addEventListener('pointerdown',dismissNote)
 document.addEventListener('focusin',dismissNote)
 const copied=new WeakMap()
-async function copy(element,button,description){
+async function copy(element,button){
   const hex=element.textContent
   if (!hex) return
   try {
     await navigator.clipboard.writeText(hex)
-    write('feedback',(description || hex)+' copied.')
+    write('feedback',hex+' copied.')
     button.classList.add('copied')
     clearTimeout(copied.get(button))
     copied.set(button,setTimeout(()=>button.classList.remove('copied'),1050))
