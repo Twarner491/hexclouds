@@ -28,9 +28,7 @@ export function fields(info,point=null) {
     ? {...info,zone:zone(point)} : info)
   return {
     place: info.city || (there(info) ? numberText(info.lat)+', '+numberText(info.lon) : ''),
-    day:clock.slice(0,10),clock:clock.slice(11,19),
-    bearing:numberText(info.bearing),pitch:numberText(info.pitch),
-    elevation:numberText(info.elevation),lens:numberText(info.focal35)
+    day:clock.slice(0,10),clock:clock.slice(11,19)
   }
 }
 
@@ -49,7 +47,7 @@ export function editPhoto(raw,current,draft,location) {
     delete tags.accuracy
     delete tags.city
     Object.assign(tags,location)
-    if(draft.elevation===was.elevation && !draft.elevationEdited) tags.elevation=null
+    tags.elevation=null
   }
   if(!draft.day) invalid('day','Enter the date the photo was taken.')
   if(!draft.clock) invalid('clock','Enter the local time of the photo.')
@@ -60,29 +58,6 @@ export function editPhoto(raw,current,draft,location) {
     tags.localTime=localTime
     tags.time=null
     delete tags.clock
-  }
-  const limits={
-    bearing:[0,360,'Enter a heading from 0° to 360°.'],
-    pitch:[-90,90,'Enter a tilt from −90° to 90°.'],
-    lens:[12,2000,'Enter a 35mm equivalent from 12 to 2000mm.'],
-    elevation:[-500,9000,'Enter the camera elevation in meters above sea level.']
-  }
-  for(const [key,[min,max,error]] of Object.entries(limits)) {
-    if(draft[key]===was[key]) continue
-    const str=draft[key].trim().replace('−','-')
-    if(str && (!decimal.test(str) || Number(str)<min || Number(str)>max)) invalid(key,error)
-    const n=str ? Number(str) : null
-    if(key==='bearing') {
-      tags.bearing=n===360?0:n
-      delete tags.magnetic
-    } else if(key==='lens') {
-      tags.focal35=n
-      tags.focalAspect=Math.max(current.width,current.height)/Math.min(current.width,current.height)
-      delete tags.focalDerived
-    } else {
-      tags[key]=n
-      if(key==='pitch') tags.manualPitch=n!=null
-    }
   }
   const info=resolvePhoto(tags)
   if(!Number.isFinite(info.time)) invalid('clock','This local time is missing or repeated. Check the clock change.')
@@ -106,21 +81,18 @@ function loadPlaces(){
 export function photoSettings($,{apply,original,active,beforeOpen}) {
   const form=$('details'),button=$('settings'),input=$('place'),list=$('cities')
   const access=()=>!form.hidden
-  let point,matches=[],index=-1,revision=0,timeEdited=false,elevationEdited=false
+  let point,matches=[],index=-1,revision=0,timeEdited=false
   function setPoint(p) {
     input.value=p?.city || (there(p)?numberText(p.lat)+', '+numberText(p.lon):'')
     updatePoint(p)
   }
   function updatePoint(p) {
     point=p
-    const info=active(),values=fields(info,p)
+    const info=active()
     if(!timeEdited && !there(info) && !info.localTime && info.time!=null){
+      const values=fields(info,p)
       $('day').value=values.day
       $('clock').value=values.clock
-    }
-    if(!elevationEdited){
-      const moved=there(p) && (p.lat!==info.lat || p.lon!==info.lon)
-      $('elevation').value=moved?'':values.elevation
     }
     showZone()
   }
@@ -151,7 +123,6 @@ export function photoSettings($,{apply,original,active,beforeOpen}) {
   function error(field,msg) {
     clearError()
     const el=$(field)
-    if(el.closest('details')) $('optics').open=true
     el.setAttribute('aria-invalid','true')
     el.setAttribute('aria-describedby','detailError')
     $('detailError').textContent=msg
@@ -186,8 +157,7 @@ export function photoSettings($,{apply,original,active,beforeOpen}) {
     if(!active()) return
     beforeOpen()
     const info=active()
-    timeEdited=elevationEdited=false
-    $('optics').open=false
+    timeEdited=false
     clearError()
     for(const [id,value] of Object.entries(fields(info))) $(id).value=value
     setPoint(there(info)?{lat:info.lat,lon:info.lon,city:info.city}:null)
@@ -202,7 +172,6 @@ export function photoSettings($,{apply,original,active,beforeOpen}) {
   $('resetDetails').onclick=()=>{close(true);apply(original())}
   form.oninput=clearError
   $('day').oninput=$('clock').oninput=()=>{timeEdited=true;showZone()}
-  $('elevation').oninput=()=>{elevationEdited=true}
   input.onfocus=()=>input.select()
   input.oninput=async()=>{
     dismissList()
@@ -257,7 +226,7 @@ export function photoSettings($,{apply,original,active,beforeOpen}) {
     e.preventDefault()
     if(!point && matches.length){choose(index<0?0:index);return}
     try {
-      const draft={...Object.fromEntries(new FormData(form)),elevationEdited}
+      const draft=Object.fromEntries(new FormData(form))
       const tags=editPhoto(active().raw,active(),draft,point)
       close(true)
       apply(tags)

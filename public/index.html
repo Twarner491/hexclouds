@@ -77,10 +77,6 @@
         <button id="settings" class="close" data-icon="sliders" aria-label="Photo settings" title="Photo settings" aria-expanded="false" aria-controls="details" hidden></button>
         <button id="back" class="close" data-icon="xmark" aria-label="Close" title="Close"></button>
         <form id="details" aria-label="Photo settings" autocomplete="off" tabindex="-1" hidden novalidate>
-          <div class="detail-head">
-            <h2>Photo details</h2>
-            <button type="button" id="resetDetails">Reset</button>
-          </div>
           <div class="place-field">
             <label for="place">Location</label>
             <input id="place" name="place" placeholder="City or latitude, longitude" spellcheck="false" role="combobox" aria-autocomplete="list" aria-controls="cities" aria-expanded="false">
@@ -91,18 +87,9 @@
             <label>Date<input type="date" name="day" id="day"></label>
             <label><span id="timeLabel">Local time</span><input type="time" name="clock" id="clock" step="1"></label>
           </div>
-          <details id="optics">
-            <summary>Camera<span class="caret" aria-hidden="true"></span></summary>
-            <div class="detail-pair">
-              <label>Heading (° true)<input name="bearing" id="bearing" inputmode="decimal" placeholder="0 to 359"></label>
-              <label>Tilt (° up)<input name="pitch" id="pitch" inputmode="decimal" placeholder="0 to 90"></label>
-              <label>Lens (35mm equiv.)<input name="lens" id="lens" inputmode="decimal" placeholder="mm"></label>
-              <label>Elevation (m)<input name="elevation" id="elevation" inputmode="decimal" placeholder="Above sea level"></label>
-            </div>
-            <p>Use the direction of the center of the photo. Entering a tilt assumes a level frame.</p>
-          </details>
           <p id="detailError" role="alert"></p>
           <div class="detail-actions">
+            <button type="button" id="resetDetails">Reset</button>
             <button type="button" id="cancelDetails">Cancel</button>
             <button type="submit" id="applyDetails">Apply</button>
           </div>
@@ -144,10 +131,11 @@
       <figcaption id="viewer" hidden>
         <div class="result">
           <div class="sample" id="sample" hidden>
-            <button id="paletteToggle" aria-label="Photo palette" title="Photo palette" aria-controls="palette" aria-expanded="false">
-              <span id="chips" aria-hidden="true"></span><span id="swatch"></span>
+            <button id="paletteToggle" aria-label="Photo palette" aria-controls="palette" aria-expanded="false">
+              <span id="swatch" class="tile"></span>
             </button>
             <button id="copyHex" title="Copy hex code"><span id="color"></span></button>
+            <div id="palette" role="group" aria-label="Photo palette" inert></div>
           </div>
           <button id="reading" aria-expanded="false" aria-controls="note" title="About this reading">
             <span id="value"></span><span class="caret" aria-hidden="true"></span>
@@ -164,7 +152,6 @@
             <span>Auto</span><span class="track" aria-hidden="true"></span>
           </button>
         </div>
-        <div id="palette" role="group" aria-label="Photo palette" hidden></div>
         <div class="guidance"><span id="guide" role="status"></span><button id="retry" class="link" hidden>Retry</button><button id="addDetails" class="link" hidden>Add photo details</button></div>
       </figcaption>
     </figure>

@@ -8,7 +8,7 @@ import {icon} from './icons.js'
 
 // Scan the whole detector mask, including parts outside the example crop.
 // Keep the strongest cloud in each tile, then sample the actual 15px patch.
-export function candidates(map) {
+export function candidates(map,detail=1) {
   const {w,h,scores}=map
   const best=new Map()
   for(let y=0;y<h;y++)for(let x=0;x<w;x++){
@@ -16,7 +16,7 @@ export function candidates(map) {
     if(!map.mask[i])continue
     const u=(x+.5)/w,v=(y+.5)/h
     if(!inside(map,u,v))continue
-    const key=Math.floor(u*16)+16*Math.floor(v*15)
+    const key=Math.floor(u*16*detail)+16*detail*Math.floor(v*15*detail)
     const score=scores[i]*map.field[i]
     if(!best.has(key)||score>best.get(key).score)best.set(key,{u,v,score})
   }
@@ -51,9 +51,9 @@ function separation(a,b){
     Math.max(0,a.height.lo-b.height.hi,b.height.lo-a.height.hi):0
   return color+Math.min(42,apart*22)
 }
-export function chooseColors(samples) {
-  const picked=[]
-  for(let i=0;i<5;i++) {
+export function chooseColors(samples,selected) {
+  const picked=selected?[selected]:[]
+  while(picked.length<5) {
     let best,score=-1
     for(const item of samples){
       if(picked.some(p=>p.hex===item.hex))continue
@@ -66,11 +66,14 @@ export function chooseColors(samples) {
     if(!best)break
     picked.push(best)
   }
-  return picked.sort((a,b)=>(altitude(b)??-1)-(altitude(a)??-1)||a.v-b.v)
+  // The color under the reticle always owns the first row.
+  if(selected)picked.shift()
+  picked.sort((a,b)=>(altitude(b)??-1)-(altitude(a)??-1)||a.v-b.v)
+  return selected?[selected,...picked]:picked
 }
 
 export function paletteControl($,{copy,closeNotes,mark}) {
-  const toggle=$('paletteToggle'),panel=$('palette'),chips=$('chips')
+  const toggle=$('paletteToggle'),panel=$('palette')
   const canvas=document.createElement('canvas')
   canvas.width=canvas.height=15
   const ctx=canvas.getContext('2d',{willReadFrequently:true})
@@ -80,7 +83,8 @@ export function paletteControl($,{copy,closeNotes,mark}) {
   function visible(on,focus=false){
     open=on
     toggle.setAttribute('aria-expanded',String(on))
-    panel.hidden=!on
+    panel.inert=!on
+    panel.setAttribute('aria-hidden',String(!on))
     if(!on){
       mark(null)
       sample.classList.add('quiet')
@@ -107,48 +111,63 @@ export function paletteControl($,{copy,closeNotes,mark}) {
     visible(false)
     sample.classList.remove('quiet')
     panel.replaceChildren()
-    chips.replaceChildren()
     toggle.disabled=true
     ctx.clearRect(0,0,15,15)
   }
   function paint(){
     if(open)return
-    items=chooseColors(active.samples)
+    const colors=chooseColors(active.samples,active.selected)
+    active.anchor=active.selected.hex
+    items=colors.slice(1)
     toggle.disabled=!items.length
-    chips.replaceChildren()
+    $('viewer').style.setProperty('--rows',colors.length)
     panel.replaceChildren()
     for(const [i,item] of items.entries()){
-      const chip=document.createElement('span')
-      chip.style.setProperty('--i',i+1)
-      chip.style.backgroundColor=item.hex
-      chip.dataset.hex=item.hex
-      chips.append(chip)
       const row=document.createElement('button')
       row.className='paint'
-      row.style.backgroundColor=item.hex
-      const [red,green,blue]=item.rgb.map(n=>n/255<=.04045 ? n/3294.6 : ((n/255+.055)/1.055)**2.4)
-      chip.style.color=row.style.color=.2126*red+.7152*green+.0722*blue>.179?'#000':'#fff'
+      row.style.setProperty('--i',i+1)
+      const chip=document.createElement('span')
+      chip.className='tile'
+      chip.style.backgroundColor=item.hex
       const hex=document.createElement('span')
       hex.textContent=item.hex
-      const height=document.createElement('span')
-      height.textContent=item.height?.text||''
-      row.append(hex,height)
-      row.insertAdjacentHTML('beforeend',icon('check'))
-      row.title='Copy '+item.hex
-      row.setAttribute('aria-label','Copy '+item.hex+(height.textContent?', '+height.textContent:''))
+      row.append(chip,hex)
+      label(row,item)
       row.onclick=()=>copy(hex,row)
       row.onmouseenter=row.onfocus=()=>mark(item)
       row.onmouseleave=row.onblur=()=>mark(null)
       panel.append(row)
     }
+    if(!items.length)return
+    const all=document.createElement('button')
+    all.id='copyPalette'
+    all.innerHTML=icon('copy')+icon('check')+'<span>Copy '+colors.length+'</span>'
+    const codes=document.createElement('span')
+    codes.className='sr'
+    codes.setAttribute('aria-hidden','true')
+    codes.textContent=colors.map(p=>p.hex).join('\n')
+    all.append(codes)
+    all.setAttribute('aria-label','Copy '+colors.length+' colors')
+    all.onclick=()=>copy(codes,all,colors.length+' colors')
+    panel.append(all)
   }
-  function scan(info,map,image,archive){
-    if(active?.info===info)return
+  function label(row,item){
+    const height=item.height?.text
+    row.setAttribute('aria-label','Copy '+item.hex+(height?', '+height:''))
+    if(height)row.title=height
+    else row.removeAttribute('title')
+  }
+  function scan(info,map,image,archive,selected){
+    if(active?.info===info){
+      active.selected=selected
+      return
+    }
     reset()
     const ticket=version
     const samples=[]
-    active={info,archive,samples,scanning:true}
+    active={info,archive,samples,selected,scanning:true}
     const points=candidates(map)
+    let refined=false
     const {source,w,h}=image
     function batch(){
       if(ticket!==version)return
@@ -161,6 +180,14 @@ export function paletteControl($,{copy,closeNotes,mark}) {
           samples.push({...p,...patch,point,height:readHeight(info,archive,point,patch)})
         }
         if(performance.now()-start>6)break
+      }
+      // A small cloud may fit in just one tile. Look for extra real
+      // samples in its interior before settling for fewer than five.
+      if(!points.length && !refined && new Set(samples.map(p=>p.hex)).size<5){
+        refined=true
+        const finer=candidates(map,4)
+        const stride=Math.max(1,Math.ceil(finer.length/240))
+        for(let i=0;i<finer.length;i+=stride)points.push(finer[i])
       }
       if(points.length)job=setTimeout(batch,0)
       else {
@@ -178,21 +205,30 @@ export function paletteControl($,{copy,closeNotes,mark}) {
     const {info,archive,samples}=active
     for(const patch of open?items:samples)patch.height=readHeight(info,archive,patch.point,patch)
     if(!open)paint()
-    else for(const [i,item] of items.entries()){
-      const row=panel.children[i],text=item.height?.text||''
-      row.children[1].textContent=text
-      row.setAttribute('aria-label','Copy '+item.hex+(text?', '+text:''))
-    }
+    else for(const [i,item] of items.entries())label(panel.children[i],item)
   }
-  toggle.onclick=e=>visible(!open,e.detail===0)
+  // Don't rank the entire photo on every pixel of a drag.
+  function prepare(){
+    if(active && !active.scanning && active.anchor!==active.selected.hex)paint()
+  }
+  toggle.onclick=e=>{
+    prepare()
+    if(items.length)visible(!open,e.detail===0)
+  }
+  sample.addEventListener('focusin',prepare)
   sample.onpointerleave=()=>sample.classList.remove('quiet')
-  sample.onpointerenter=()=>sample.classList.remove('quiet')
-  panel.onkeydown=e=>{
-    const i=Array.from(panel.children).indexOf(document.activeElement)
-    const next={ArrowDown:i+1,ArrowUp:i-1,Home:0,End:items.length-1}[e.key]
+  sample.onpointerenter=()=>{sample.classList.remove('quiet');prepare()}
+  sample.onkeydown=e=>{
+    if(!open){
+      if(e.key==='ArrowDown' && items.length){e.preventDefault();visible(true,true)}
+      return
+    }
+    const buttons=[$('copyHex'),...panel.children]
+    const i=buttons.indexOf(document.activeElement)
+    const next={ArrowDown:i+1,ArrowUp:i-1,Home:0,End:buttons.length-1}[e.key]
     if(next==null)return
     e.preventDefault()
-    panel.children[(next+items.length)%items.length].focus()
+    buttons[(next+buttons.length)%buttons.length].focus()
   }
   const outside=e=>{
     if(open && !e.target.closest('#palette,#sample'))visible(false)

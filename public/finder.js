@@ -6,7 +6,7 @@ import { photoView } from './view.js'
 // stills. A different viewport then changes only how the result is drawn.
 export function skyMask(pixels,w,h,info) {
   const map=segment(pixels,w,h)
-  if (info?.horizon || info?.manualPitch) {
+  if (info?.horizon) {
     for (let i=0;i<map.mask.length;i++) {
       if (!map.mask[i]) continue
       const u=(i%w+.5)/w, v=(Math.floor(i/w)+.5)/h

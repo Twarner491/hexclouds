@@ -234,7 +234,7 @@ const lowest = 'This is the underside of the lowest cloud layer in the forecast 
 const higher = ' A cloud above that layer would be higher.'
 const explain = {
   range: lowest + 'The real one is in this range about 3 times in 4.' + higher,
-  likely: lowest + 'This is the most likely stretch, and it is right about half the time.' + higher,
+  likely: lowest + 'The forecast also allows other heights.',
   clear: 'The forecast has little or no cloud along this view, so there is nothing to match this one to.',
   several: 'The forecast doesn’t favor one cloud height along this view.',
   high: 'The likely cloud in the forecast is above 14 km, higher than this method has been tested.',
@@ -292,7 +292,6 @@ function calculate(patch, point) {
   const assumed = elevation==null ? '\nCamera assumed at sea level' : ''
   if (upload) {
     const angle=view.elevation==null ? 'Tilt unknown, 5° to overhead'
-      : view.manual ? 'View '+degree(view.elevation)+' from entered tilt'
       : view.pitchOnly ? 'Camera tilt '+degree(view.elevation)+' from EXIF'
       : view.level ? 'View '+degree(view.elevation)+' from the phone’s tilt sensor'
       : 'View '+degree(view.elevation)+' from sea horizon'
@@ -333,8 +332,7 @@ function calculate(patch, point) {
   }
   if (!knownRay(view)) {
     const missing = view.elevation==null ? 'viewing angle' : 'compass heading'
-    return display(limit,explain.limit,'Without a '+missing+' the cloud could be far from the local forecast.'+
-      (upload?' Add camera details in photo settings if you know them.':''),
+    return display(limit,explain.limit,'Without a '+missing+' the cloud could be far from the local forecast.',
       upload && limit.lo!=null ? 'If this cloud is in direct sunlight.' : '')
   }
   const gfsOnly = complete && !archive?.loading && !profiles.every(p=>humid(p.levels))
@@ -350,8 +348,7 @@ function calculate(patch, point) {
   if (result.kind === 'open') {
     return display('Height unclear',explain[result.reason],evidence)
   }
-  display(heightText(result),explain[result.kind],evidence,
-    result.kind === 'likely' ? 'Most likely height. Right about half the time.' : '')
+  display(heightText(result),explain[result.kind],evidence)
 }
 
 function sample(newFrame=false) {
@@ -379,7 +376,6 @@ function sample(newFrame=false) {
   }
   const showPatch=finder.has(aim)
   $('addDetails').hidden=!upload || (located(upload) && upload.time!=null)
-  if(upload && finder.map)palette.scan(upload,finder.map,image,archive)
   target.hidden=$('sample').hidden=!showPatch
   $('auto').hidden=!showPatch && auto
   if (!showPatch) {
@@ -391,6 +387,7 @@ function sample(newFrame=false) {
   const point=crop.point(aim.u,aim.v)
   if (!auto && !stream) manualPoint=point
   const patch=readPatch(ctx,source,point,w,h)
+  if(upload && finder.map)palette.scan(upload,finder.map,image,archive,patch)
   if(!sky.classList.contains('outside')) paint(aim,image.box)
   write('color',patch.hex)
   $('copyHex').setAttribute('aria-label','Copy '+patch.hex)
@@ -456,12 +453,12 @@ function dismissNote(e) {
 document.addEventListener('pointerdown',dismissNote)
 document.addEventListener('focusin',dismissNote)
 const copied=new WeakMap()
-async function copy(element,button){
+async function copy(element,button,description){
   const hex=element.textContent
   if (!hex) return
   try {
     await navigator.clipboard.writeText(hex)
-    write('feedback',hex+' copied.')
+    write('feedback',(description || hex)+' copied.')
     button.classList.add('copied')
     clearTimeout(copied.get(button))
     copied.set(button,setTimeout(()=>button.classList.remove('copied'),1050))
